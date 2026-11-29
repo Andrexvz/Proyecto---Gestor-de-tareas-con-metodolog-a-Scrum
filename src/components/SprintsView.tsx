@@ -18,7 +18,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { apiFetch } from '../lib/api';
 import { useToast } from '../context/ToastContext';
-import { PrioritySignal, SprintStatusText } from './UIHelpers';
+import { PrioritySignal, SprintStatusText, isSprintPlanning, isSprintActive, isSprintClosed } from './UIHelpers';
 import {
   Button,
   Input,
@@ -53,11 +53,11 @@ export function SprintsView({
     project.myRole === 'SCRUM_MASTER' ||
     project.myRole === 'PRODUCT_OWNER';
 
-  const activeSprint = sprints.find((s) => s.status === 'ACTIVE') ?? null;
+  const activeSprint = sprints.find((s) => isSprintActive(s.status)) ?? null;
 
   // Default target sprint for moving backlog items
   const defaultTargetId =
-    sprints.find((s) => s.status === 'PLANNING')?.id ?? activeSprint?.id ?? null;
+    sprints.find((s) => isSprintPlanning(s.status))?.id ?? activeSprint?.id ?? null;
   const [selectedTargetSprintId, setSelectedTargetSprintId] = useState<number | null>(
     defaultTargetId
   );
@@ -66,7 +66,7 @@ export function SprintsView({
   const [expandedSprintIds, setExpandedSprintIds] = useState<Record<number, boolean>>(() => {
     const init: Record<number, boolean> = {};
     for (const s of sprints) {
-      if (s.status === 'ACTIVE' || s.status === 'PLANNING') {
+      if (isSprintActive(s.status) || isSprintPlanning(s.status)) {
         init[s.id] = true;
       }
     }
@@ -104,9 +104,9 @@ export function SprintsView({
 
   const effectiveTargetId =
     selectedTargetSprintId &&
-    sprints.some((s) => s.id === selectedTargetSprintId && s.status !== 'CLOSED')
+    sprints.some((s) => s.id === selectedTargetSprintId && !isSprintClosed(s.status))
       ? selectedTargetSprintId
-      : sprints.find((s) => s.status === 'PLANNING')?.id ?? activeSprint?.id ?? null;
+      : sprints.find((s) => isSprintPlanning(s.status))?.id ?? activeSprint?.id ?? null;
 
   const handleCreateSprint = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -326,7 +326,7 @@ export function SprintsView({
               </p>
             </div>
 
-            {canManageSprints && sprints.some((s) => s.status !== 'CLOSED') && (
+            {canManageSprints && sprints.some((s) => !isSprintClosed(s.status)) && (
               <select
                 value={effectiveTargetId ?? ''}
                 onChange={(e) => setSelectedTargetSprintId(Number(e.target.value))}
@@ -334,10 +334,10 @@ export function SprintsView({
                 className="px-2.5 py-1.5 bg-obsidian border border-graphite rounded-inputs text-[12px] text-mist focus:outline-none focus:border-iris-violet max-w-[190px] shadow-subtle cursor-pointer truncate"
               >
                 {sprints
-                  .filter((s) => s.status !== 'CLOSED')
+                  .filter((s) => !isSprintClosed(s.status))
                   .map((sp) => (
                     <option key={sp.id} value={sp.id}>
-                      {sp.status === 'ACTIVE' ? '⚡ ' : '📋 '}
+                      {isSprintActive(sp.status) ? '⚡ ' : '📋 '}
                       {sp.name}
                     </option>
                   ))}
@@ -423,8 +423,12 @@ export function SprintsView({
           ) : (
             [...sprints]
               .sort((a, b) => {
-                const order = { ACTIVE: 0, PLANNING: 1, CLOSED: 2 };
-                return order[a.status] - order[b.status];
+                const getOrder = (st: Sprint['status']) => {
+                  if (isSprintActive(st)) return 0;
+                  if (isSprintPlanning(st)) return 1;
+                  return 2;
+                };
+                return getOrder(a.status) - getOrder(b.status);
               })
               .map((sprint, index) => {
                 const sprintStories = stories.filter((s) => s.sprintId === sprint.id);
@@ -441,12 +445,11 @@ export function SprintsView({
                 );
                 const isExpanded = Boolean(expandedSprintIds[sprint.id]);
 
-                const cardBorder =
-                  sprint.status === 'ACTIVE'
-                    ? 'border-pulse-green/40 shadow-lg ring-1 ring-pulse-green/20'
-                    : sprint.status === 'PLANNING'
-                    ? 'border-iris-violet/30'
-                    : 'border-graphite opacity-85';
+                const cardBorder = isSprintActive(sprint.status)
+                  ? 'border-pulse-green/40 shadow-lg ring-1 ring-pulse-green/20'
+                  : isSprintPlanning(sprint.status)
+                  ? 'border-iris-violet/30'
+                  : 'border-graphite opacity-85';
 
                 return (
                   <motion.div
@@ -507,7 +510,7 @@ export function SprintsView({
                       {/* Action buttons */}
                       {canManageSprints && (
                         <div className="flex items-center gap-2 shrink-0">
-                          {sprint.status === 'PLANNING' && (
+                          {isSprintPlanning(sprint.status) && (
                             <Button
                               variant="primary"
                               size="xs"
@@ -523,7 +526,7 @@ export function SprintsView({
                               Iniciar Sprint
                             </Button>
                           )}
-                          {sprint.status === 'ACTIVE' && (
+                          {isSprintActive(sprint.status) && (
                             <>
                               <Button
                                 variant="outline"
@@ -557,9 +560,9 @@ export function SprintsView({
                         animate={{ width: `${progressPct}%` }}
                         transition={{ duration: 0.5, ease: 'easeOut' }}
                         className={`h-full rounded-pills ${
-                          sprint.status === 'ACTIVE'
+                          isSprintActive(sprint.status)
                             ? 'bg-pulse-green'
-                            : sprint.status === 'CLOSED'
+                            : isSprintClosed(sprint.status)
                             ? 'bg-graphite'
                             : 'bg-iris-violet'
                         }`}
@@ -605,7 +608,7 @@ export function SprintsView({
                                       Lista
                                     </Badge>
                                   )}
-                                  {canManageSprints && sprint.status !== 'CLOSED' && (
+                                  {canManageSprints && !isSprintClosed(sprint.status) && (
                                     <button
                                       type="button"
                                       onClick={() => handleMoveStory(story.id, null)}
@@ -756,7 +759,7 @@ export function SprintsView({
                       <span>Regresar al Product Backlog (Predeterminado)</span>
                     </label>
 
-                    {sprints.filter((s) => s.status === 'PLANNING' && s.id !== closeModalSprint.id).length > 0 && (
+                    {sprints.filter((s) => isSprintPlanning(s.status) && s.id !== closeModalSprint.id).length > 0 && (
                       <label className="flex items-center gap-2 text-[12px] text-mist cursor-pointer">
                         <input
                           type="radio"
@@ -766,7 +769,7 @@ export function SprintsView({
                           onChange={() => {
                             setIncompleteDestination('NEXT_SPRINT');
                             const firstPlanning = sprints.find(
-                              (s) => s.status === 'PLANNING' && s.id !== closeModalSprint.id
+                              (s) => isSprintPlanning(s.status) && s.id !== closeModalSprint.id
                             );
                             if (firstPlanning) setTargetSprintId(String(firstPlanning.id));
                           }}
@@ -785,7 +788,7 @@ export function SprintsView({
                         onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setTargetSprintId(e.target.value)}
                       >
                         {sprints
-                          .filter((s) => s.status === 'PLANNING' && s.id !== closeModalSprint.id)
+                          .filter((s) => isSprintPlanning(s.status) && s.id !== closeModalSprint.id)
                           .map((sp) => (
                             <option key={sp.id} value={sp.id}>
                               {sp.name} ({sp.startDate} → {sp.endDate})

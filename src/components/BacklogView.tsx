@@ -17,7 +17,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { apiFetch } from '../lib/api';
 import { useToast } from '../context/ToastContext';
-import { ConfirmDialog, PrioritySignal } from './UIHelpers';
+import { ConfirmDialog, PrioritySignal, isSprintActive, isSprintClosed } from './UIHelpers';
 import { EpicManagerModal } from './EpicManagerModal';
 import {
   Button,
@@ -149,7 +149,7 @@ export function BacklogView({
     }
   };
 
-  const availableTargetSprints = sprints.filter((s) => s.status !== 'CLOSED');
+  const availableTargetSprints = sprints.filter((s) => !isSprintClosed(s.status));
 
   const handleAssignSprint = async (storyId: number, sprintId: number | null) => {
     try {
@@ -463,7 +463,7 @@ export function BacklogView({
             const doneTasks = storyTasks.filter((t) => t.status === 'DONE').length;
             const isExpanded = expandedId === story.id;
             const lockedDelete =
-              sprint && (sprint.status === 'ACTIVE' || sprint.status === 'CLOSED');
+              sprint && (isSprintActive(sprint.status) || isSprintClosed(sprint.status));
 
             return (
               <div
@@ -570,7 +570,7 @@ export function BacklogView({
                     </div>
 
                     {/* Quick Sprint Assign */}
-                    {canPlanSprints && (!sprint || sprint.status !== 'CLOSED') && (
+                    {canPlanSprints && (!sprint || !isSprintClosed(sprint.status)) && (
                       <select
                         value={story.sprintId ?? ''}
                         onChange={(e) =>

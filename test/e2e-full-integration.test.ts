@@ -429,4 +429,113 @@ describe('Agile Velocity - Auditoría e Integración Completa Sprint 3 (SENA)', 
     const bridgeData = await bridgeRes.json();
     assert.equal(bridgeData.sprint.name, bridgeSprintName);
   });
+
+  it('Entregable 8: Ciclo de vida completo del Sprint (Creación en Planificación -> Inicio -> Cierre canónico)', async () => {
+    const { token: adminToken } = await loginUser('admin@velocity.dev');
+    
+    // Crear proyecto aislado para el ciclo de vida sin colisionar con sprints activos de CBA
+    const projectCode = `LC${Math.floor(Math.random() * 8999 + 1000)}`;
+    const newProjRes = await fetch(`${API_BASE}/projects`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: `Proyecto Lifecycle ${Date.now()}`,
+        code: projectCode,
+        description: 'Proyecto dedicado para validación del ciclo de vida de Sprint',
+      }),
+    });
+    assert.equal(newProjRes.status, 201, 'Proyecto creado exitosamente para el test de ciclo');
+    const newProjData = await newProjRes.json();
+    const testProjectId = newProjData.project?.id || newProjData.id;
+    assert.ok(testProjectId > 0, 'El proyecto creado debe tener ID válido');
+
+    const lifecycleSprintName = `Sprint Ciclo Vida ${Date.now()}`;
+
+    // 1. Crear nuevo Sprint en el proyecto aislado
+    const createRes = await fetch(`${API_BASE}/projects/${testProjectId}/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        projectId: testProjectId,
+        name: lifecycleSprintName,
+        goal: 'Demostrar ciclo completo de planificación, activación y cierre',
+        startDate: '2027-02-01',
+        endDate: '2027-02-15',
+      }),
+    });
+    assert.equal(createRes.status, 201, 'Sprint creado exitosamente (201)');
+    const createData = await createRes.json();
+    const sprintId = createData.sprint?.id;
+    assert.ok(sprintId > 0, 'Debe devolver un ID de sprint válido');
+    assert.equal(createData.sprint.status, 'PLANNING', 'El Sprint recién creado debe tener estado PLANNING');
+
+    // 2. Consultar por ID para validar serialización canónica
+    const getRes = await fetch(`${API_BASE}/sprints/${sprintId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(getRes.status, 200);
+    const getData = await getRes.json();
+    assert.equal(getData.status, 'PLANNING', 'Consulta individual de sprint debe reportar PLANNING');
+
+    // 3. Iniciar el Sprint (POST /api/v1/sprints/{id}/start)
+    const startRes = await fetch(`${API_BASE}/sprints/${sprintId}/start`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(startRes.status, 200, 'Iniciar Sprint debe responder 200 OK');
+    const startData = await startRes.json();
+    assert.equal(startData.sprint?.status, 'ACTIVE', 'El Sprint iniciado debe tener estado ACTIVE');
+
+    // 4. Intentar iniciar un segundo Sprint mientras este está activo debe respetar la regla Scrum de único activo
+    const sprint2Name = `Sprint Concurrente ${Date.now()}`;
+    const create2Res = await fetch(`${API_BASE}/projects/${testProjectId}/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        projectId: testProjectId,
+        name: sprint2Name,
+        goal: 'Sprint concurrente para probar regla de unicidad activa',
+        startDate: '2027-03-01',
+        endDate: '2027-03-15',
+      }),
+    });
+    const create2Data = await create2Res.json();
+    const sprint2Id = create2Data.sprint?.id;
+
+    const start2Res = await fetch(`${API_BASE}/sprints/${sprint2Id}/start`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(start2Res.status, 400, 'Iniciar un segundo Sprint debe rechazar con 400 por regla de negocio');
+
+    // 5. Cerrar el Sprint activo (POST /api/v1/sprints/{id}/close)
+    const closeRes = await fetch(`${API_BASE}/sprints/${sprintId}/close`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        destination: 'BACKLOG',
+      }),
+    });
+    assert.equal(closeRes.status, 200, 'Cerrar Sprint debe responder 200 OK');
+
+    // 6. Validar que el Sprint ahora tiene estado CLOSED
+    const verifyClosed = await fetch(`${API_BASE}/sprints/${sprintId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const closedData = await verifyClosed.json();
+    assert.equal(closedData.status, 'CLOSED', 'El Sprint cerrado debe reportar CLOSED');
+    assert.ok(closedData.closedAt, 'El Sprint cerrado debe tener marca de tiempo closedAt');
+  });
 });
