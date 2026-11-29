@@ -1,5 +1,6 @@
 package com.sena.scrum.ai.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sena.scrum.ai.config.AiProperties;
@@ -8,7 +9,6 @@ import com.sena.scrum.ai.provider.*;
 import com.sena.scrum.model.entity.*;
 import com.sena.scrum.model.enums.ImpedimentStatus;
 import com.sena.scrum.model.enums.SprintStatus;
-import com.sena.scrum.model.enums.StoryPriority;
 import com.sena.scrum.model.enums.TaskStatus;
 import com.sena.scrum.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -663,7 +663,7 @@ public class AiCopilotService {
                     JsonNode actionJson = objectMapper.readTree(matcher.group(1).trim());
                     String toolName = actionJson.path("toolName").asText("");
                     String summary = actionJson.path("summary").asText("Acción propuesta por Agile Velocity AI");
-                    Map<String, Object> payload = objectMapper.convertValue(actionJson.path("payload"), Map.class);
+                    Map<String, Object> payload = objectMapper.convertValue(actionJson.path("payload"), new TypeReference<Map<String, Object>>() {});
                     AiActionConfirmationService.PendingAction pending =
                             confirmationService.prepareAction(user, projectId, toolName, payload != null ? payload : Map.of(), summary);
                     proposedActions.add(Map.of(
