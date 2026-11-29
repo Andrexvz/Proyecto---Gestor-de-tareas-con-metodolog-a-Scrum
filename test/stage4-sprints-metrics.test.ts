@@ -222,4 +222,65 @@ test('Gestión de Sprints y Métricas (Etapa 4) - Suite Automatizada', async (t)
     assert.ok(html.includes('Sin datos de velocidad disponibles'), 'Debe mostrar estado vacío en velocidad');
     assert.ok(html.includes('Sin tareas en ejecución'), 'Debe mostrar estado vacío en tareas');
   });
+
+  await t.test('5. Regresión Sprint Creation - Renderizado y presencia de controles de creación', () => {
+    const html = renderToString(
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(SprintsView, {
+          project: mockProject,
+          sprints: [mockSprintActive],
+          stories: mockStories,
+          onGoToKanban: () => {},
+          onRefresh: async () => {},
+        })
+      )
+    );
+
+    assert.ok(html.includes('Crear Sprint') || html.includes('Planificación y Gestión de Sprints'), 'Debe incluir botón o vista para crear Sprint');
+    assert.ok(html.includes('Sprint 1 - Autenticación y Core'), 'Debe mostrar el Sprint existente');
+  });
+
+  await t.test('6. Regresión Error Handling - apiFetch extrae mensajes específicos de validación', async () => {
+    const { apiFetch, ApiError } = await import('../src/lib/api.js');
+    
+    // Simular un mock de fetch global para probar que apiFetch procesa validationErrors
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => {
+        return {
+          ok: false,
+          status: 400,
+          json: async () => ({
+            status: 400,
+            error: 'Error de validación de campos',
+            validationErrors: {
+              projectId: 'El ID del proyecto es requerido',
+            },
+          }),
+        } as any;
+      };
+
+      await assert.rejects(
+        async () => {
+          await apiFetch('/api/v1/projects/1/sprints', {
+            method: 'POST',
+            body: JSON.stringify({ name: 'Sprint Test' }),
+          });
+        },
+        (err: any) => {
+          assert.ok(err instanceof ApiError, 'Debe ser una instancia de ApiError');
+          assert.equal(err.status, 400);
+          assert.ok(
+            err.message.includes('El ID del proyecto es requerido'),
+            `El mensaje de error debe ser específico: ${err.message}`
+          );
+          return true;
+        }
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

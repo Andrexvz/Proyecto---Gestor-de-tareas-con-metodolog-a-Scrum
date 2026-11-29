@@ -182,6 +182,7 @@ export function StoryModal({
     setSaving(true);
     try {
       const payload = {
+        projectId: Number(projectId),
         title: title.trim(),
         description: description.trim(),
         acceptanceCriteria: criteria.map((c) => c.trim()).filter(Boolean),

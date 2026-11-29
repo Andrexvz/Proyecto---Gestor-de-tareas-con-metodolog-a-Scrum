@@ -73,6 +73,10 @@ public class UserStoryService {
         if (code == null || code.isBlank()) {
             long count = userStoryRepository.countByProjectId(project.getId()) + 1;
             code = String.format("%s-%d", project.getCode(), 100 + count);
+            while (userStoryRepository.existsByProjectIdAndCode(project.getId(), code.toUpperCase().trim())) {
+                count++;
+                code = String.format("%s-%d", project.getCode(), 100 + count);
+            }
         }
 
         UserStory story = UserStory.builder()

@@ -111,6 +111,10 @@ export function SprintsView({
   const handleCreateSprint = async (e: React.FormEvent) => {
     e.preventDefault();
     setDateError('');
+    if (!project?.id) {
+      showToast('Error: No se ha seleccionado un proyecto válido', 'error');
+      return;
+    }
     if (new Date(endDate) <= new Date(startDate)) {
       setDateError('La fecha de finalización debe ser estrictamente posterior a la de inicio');
       return;
@@ -120,6 +124,7 @@ export function SprintsView({
       const res = await apiFetch<{ sprint: Sprint }>(`/api/v1/projects/${project.id}/sprints`, {
         method: 'POST',
         body: JSON.stringify({
+          projectId: Number(project.id),
           name: sprintName.trim(),
           goal: sprintGoal.trim(),
           startDate,

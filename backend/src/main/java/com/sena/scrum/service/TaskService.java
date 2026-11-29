@@ -88,6 +88,10 @@ public class TaskService {
         if (code == null || code.isBlank()) {
             long count = taskRepository.countByUserStoryId(story.getId()) + 1;
             code = String.format("TASK-%02d", count);
+            while (taskRepository.existsByUserStoryIdAndCode(story.getId(), code.toUpperCase().trim())) {
+                count++;
+                code = String.format("TASK-%02d", count);
+            }
         }
 
         Task task = Task.builder()

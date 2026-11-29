@@ -324,4 +324,109 @@ describe('Agile Velocity - Auditoría e Integración Completa Sprint 3 (SENA)', 
     const bridgeNoTokenBody = await bridgeNoToken.text();
     assert.ok(!bridgeNoTokenBody.includes('500'), 'El bridge de frontend no debe recibir ni emitir 500');
   });
+
+  it('Entregable 7: Creación de Sprints con projectId dinámico, validación de ruta y RBAC', async () => {
+    const { token: smToken } = await loginUser('sm@velocity.dev');
+    const sprintName = `Sprint Regresion ${Date.now()}`;
+
+    // 1. Crear Sprint enviando projectId dinámico en el cuerpo (solución del frontend)
+    const createWithBody = await fetch(`${API_BASE}/projects/1/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${smToken}`,
+      },
+      body: JSON.stringify({
+        projectId: 1,
+        name: sprintName,
+        goal: 'Validar recepción dinámica de projectId y sincronización con ruta',
+        startDate: '2026-12-01',
+        endDate: '2026-12-15',
+      }),
+    });
+    assert.equal(createWithBody.status, 201, 'Debe crear Sprint exitosamente con 201 Created');
+    const createdData = await createWithBody.json();
+    assert.ok(createdData.sprint?.id > 0, 'El sprint creado debe tener ID positivo');
+    assert.equal(createdData.sprint.name, sprintName);
+    assert.equal(createdData.sprint.projectId, 1);
+
+    // 2. Crear Sprint omitiendo projectId del cuerpo pero presente en ruta (tolerancia y resiliencia)
+    const sprintName2 = `Sprint Ruta ${Date.now()}`;
+    const createFromPath = await fetch(`${API_BASE}/projects/1/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${smToken}`,
+      },
+      body: JSON.stringify({
+        name: sprintName2,
+        goal: 'Validar extracción automática desde la ruta URL',
+        startDate: '2026-12-16',
+        endDate: '2026-12-30',
+      }),
+    });
+    assert.equal(createFromPath.status, 201, 'Debe crear Sprint con 201 extrayendo projectId de la ruta');
+    const pathCreatedData = await createFromPath.json();
+    assert.equal(pathCreatedData.sprint.projectId, 1);
+
+    // 3. Crear Sprint con discrepancia entre ruta y cuerpo (projectId=1 vs projectId=2) -> 400 Bad Request
+    const mismatchRes = await fetch(`${API_BASE}/projects/1/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${smToken}`,
+      },
+      body: JSON.stringify({
+        projectId: 2,
+        name: 'Sprint Discrepancia',
+        goal: 'Debe fallar por disparidad de IDs',
+        startDate: '2026-12-01',
+        endDate: '2026-12-15',
+      }),
+    });
+    assert.equal(mismatchRes.status, 400, 'Discrepancia entre ruta y cuerpo debe responder 400 Bad Request');
+    const mismatchData = await mismatchRes.json();
+    assert.ok(
+      (mismatchData.message || mismatchData.error).includes('no coincide con el del cuerpo'),
+      'Debe advertir la discrepancia de IDs de proyecto'
+    );
+
+    // 4. Intento de creación con rol DEVELOPER -> 403 Forbidden (RBAC)
+    const { token: devToken } = await loginUser('dev1@velocity.dev');
+    const devForbidden = await fetch(`${API_BASE}/projects/1/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${devToken}`,
+      },
+      body: JSON.stringify({
+        projectId: 1,
+        name: 'Sprint No Autorizado',
+        goal: 'Debe ser bloqueado por RBAC',
+        startDate: '2026-12-01',
+        endDate: '2026-12-15',
+      }),
+    });
+    assert.equal(devForbidden.status, 403, 'Usuario DEVELOPER no puede crear Sprints (RBAC)');
+
+    // 5. Verificación a través del puente Express en puerto 3000
+    const bridgeSprintName = `Sprint Bridge ${Date.now()}`;
+    const bridgeRes = await fetch('http://localhost:3000/api/v1/projects/1/sprints', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${smToken}`,
+      },
+      body: JSON.stringify({
+        projectId: 1,
+        name: bridgeSprintName,
+        goal: 'Validar paso por el proxy inverso del frontend',
+        startDate: '2027-01-01',
+        endDate: '2027-01-15',
+      }),
+    });
+    assert.equal(bridgeRes.status, 201, 'Creación vía puerto 3000 proxy debe responder 201');
+    const bridgeData = await bridgeRes.json();
+    assert.equal(bridgeData.sprint.name, bridgeSprintName);
+  });
 });
