@@ -69,7 +69,7 @@ public class SprintService {
                 .goal(request.getGoal())
                 .startDate(request.getStartDate())
                 .endDate(request.getEndDate())
-                .status(request.getStatus() != null ? request.getStatus() : SprintStatus.PLANNED)
+                .status(request.getStatus() != null ? request.getStatus() : SprintStatus.PLANNING)
                 .build();
 
         return mapToResponse(sprintRepository.save(Objects.requireNonNull(sprint)));
@@ -114,7 +114,7 @@ public class SprintService {
     public SprintCloseResponse closeSprint(Long id, SprintCloseRequest request, User actor) {
         Sprint sprint = findEntityById(id);
 
-        if (sprint.getStatus() == SprintStatus.COMPLETED) {
+        if (sprint.getStatus() == SprintStatus.COMPLETED || sprint.getStatus() == SprintStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El Sprint ya se encuentra cerrado");
         }
 
@@ -141,7 +141,7 @@ public class SprintService {
         Sprint targetSprint = null;
         if ("NEXT_SPRINT".equalsIgnoreCase(request.getDestination()) && request.getTargetSprintId() != null) {
             targetSprint = findEntityById(Objects.requireNonNull(request.getTargetSprintId()));
-            if (targetSprint.getStatus() == SprintStatus.COMPLETED) {
+            if (targetSprint.getStatus() == SprintStatus.COMPLETED || targetSprint.getStatus() == SprintStatus.CLOSED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "El Sprint de destino no puede estar cerrado");
             }
         }
@@ -152,7 +152,7 @@ public class SprintService {
             userStoryRepository.save(Objects.requireNonNull(story));
         }
 
-        sprint.setStatus(SprintStatus.COMPLETED);
+        sprint.setStatus(SprintStatus.CLOSED);
         sprint.setClosedAt(OffsetDateTime.now());
         sprint.setVelocity(deliveredPoints);
         sprint.setDeliveredPoints(deliveredPoints);
@@ -215,8 +215,8 @@ public class SprintService {
             }
             sprint.setStatus(SprintStatus.ACTIVE);
             sprint.setClosedAt(null);
-        } else if (newStatus == SprintStatus.COMPLETED) {
-            sprint.setStatus(SprintStatus.COMPLETED);
+        } else if (newStatus == SprintStatus.COMPLETED || newStatus == SprintStatus.CLOSED) {
+            sprint.setStatus(SprintStatus.CLOSED);
             sprint.setClosedAt(OffsetDateTime.now());
 
             // Regla Canónica Scrum: Historias no completadas regresan automáticamente al Product Backlog

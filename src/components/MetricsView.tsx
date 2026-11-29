@@ -23,7 +23,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
-import { SprintStatusText } from './UIHelpers';
+import { SprintStatusText, isSprintActive, isSprintClosed, isSprintPlanning } from './UIHelpers';
 import { Badge, EmptyState, Button } from './ui';
 import type {
   ProjectSummary,
@@ -53,9 +53,9 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
   const [activeKpiHelp, setActiveKpiHelp] = useState<string | null>(null);
 
   // Sprints breakdown by status
-  const closedMetrics = useMemo(() => metrics.filter((m) => m.status === 'CLOSED'), [metrics]);
-  const activeMetric = useMemo(() => metrics.find((m) => m.status === 'ACTIVE'), [metrics]);
-  const planningMetrics = useMemo(() => metrics.filter((m) => m.status === 'PLANNING'), [metrics]);
+  const closedMetrics = useMemo(() => metrics.filter((m) => isSprintClosed(m.status)), [metrics]);
+  const activeMetric = useMemo(() => metrics.find((m) => isSprintActive(m.status)), [metrics]);
+  const planningMetrics = useMemo(() => metrics.filter((m) => isSprintPlanning(m.status)), [metrics]);
 
   // Closed sprints velocity calculations (Strict Scrum canonical rule)
   const closedDeliveredPoints = useMemo(
@@ -220,7 +220,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                 </option>
                 {metrics.map((m) => (
                   <option key={m.sprintId} value={m.sprintId} className="bg-carbon text-bone">
-                    {m.sprintName} ({m.status === 'CLOSED' ? 'Concluido' : m.status === 'ACTIVE' ? 'Activo' : 'Planificación'})
+                    {m.sprintName} ({isSprintClosed(m.status) ? 'Concluido' : isSprintActive(m.status) ? 'Activo' : 'Planificación'})
                   </option>
                 ))}
               </select>
@@ -333,7 +333,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
           <div className="flex items-center gap-2 text-mist">
             <Filter className="w-4 h-4 text-iris-violet shrink-0" />
             <span>
-              Filtrando métricas para <strong>{selectedMetric.sprintName}</strong> ({selectedMetric.status === 'CLOSED' ? 'Concluido' : selectedMetric.status === 'ACTIVE' ? 'En Curso' : 'Planificación'}).
+              Filtrando métricas para <strong>{selectedMetric.sprintName}</strong> ({isSprintClosed(selectedMetric.status) ? 'Concluido' : isSprintActive(selectedMetric.status) ? 'En Curso' : 'Planificación'}).
             </span>
           </div>
           <button

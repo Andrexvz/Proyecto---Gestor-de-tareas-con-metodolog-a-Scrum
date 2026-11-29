@@ -2,7 +2,6 @@ package com.sena.scrum.ai.service;
 
 import com.sena.scrum.model.entity.*;
 import com.sena.scrum.model.enums.ImpedimentStatus;
-import com.sena.scrum.model.enums.ScrumRole;
 import com.sena.scrum.model.enums.SprintStatus;
 import com.sena.scrum.model.enums.TaskStatus;
 import com.sena.scrum.repository.*;

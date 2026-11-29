@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -88,6 +89,10 @@ public class TaskService {
         if (code == null || code.isBlank()) {
             long count = taskRepository.countByUserStoryId(story.getId()) + 1;
             code = String.format("TASK-%02d", count);
+            while (taskRepository.existsByUserStoryIdAndCode(story.getId(), code.toUpperCase().trim())) {
+                count++;
+                code = String.format("TASK-%02d", count);
+            }
         }
 
         Task task = Task.builder()
@@ -116,12 +121,14 @@ public class TaskService {
             task.setUserStory(newStory);
         }
 
-        if (request.getAssignedToId() != null) {
-            User assignedTo = userRepository.findById(Objects.requireNonNull(request.getAssignedToId()))
-                    .orElseThrow(() -> new ResourceNotFoundException("Usuario asignado no encontrado con ID: " + request.getAssignedToId()));
-            task.setAssignedTo(assignedTo);
-        } else {
-            task.setAssignedTo(null);
+        if (request.isAssignedToIdSet()) {
+            if (request.getAssignedToId() != null && request.getAssignedToId() > 0) {
+                User assignedTo = userRepository.findById(Objects.requireNonNull(request.getAssignedToId()))
+                        .orElseThrow(() -> new ResourceNotFoundException("Usuario asignado no encontrado con ID: " + request.getAssignedToId()));
+                task.setAssignedTo(assignedTo);
+            } else {
+                task.setAssignedTo(null);
+            }
         }
 
         if (request.getCode() != null && !request.getCode().isBlank()) {
@@ -132,6 +139,62 @@ public class TaskService {
         }
         if (request.getStatus() != null) {
             task.setStatus(request.getStatus());
+        }
+
+        Task updated = taskRepository.save(Objects.requireNonNull(task));
+        syncStoryCompletion(task.getUserStory().getId());
+        return mapToResponse(updated);
+    }
+
+    @Transactional
+    public TaskResponse patchTask(Long id, Map<String, Object> updates) {
+        Task task = findEntityById(id);
+
+        if (updates == null || updates.isEmpty()) {
+            return mapToResponse(task);
+        }
+
+        if (updates.containsKey("status") && updates.get("status") != null) {
+            String statusStr = String.valueOf(updates.get("status")).trim().toUpperCase();
+            TaskStatus newStatus = TaskStatus.valueOf(statusStr);
+            if (newStatus == TaskStatus.DONE && task.getStatus() != TaskStatus.DONE) {
+                validateNoOpenImpediments(task.getId());
+            }
+            task.setStatus(newStatus);
+        }
+
+        if (updates.containsKey("assignedToId")) {
+            Object rawAssignee = updates.get("assignedToId");
+            if (rawAssignee != null && !String.valueOf(rawAssignee).isBlank() && !"-1".equals(String.valueOf(rawAssignee)) && !"0".equals(String.valueOf(rawAssignee))) {
+                Long assigneeId = Long.valueOf(String.valueOf(rawAssignee));
+                User assignedTo = userRepository.findById(assigneeId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Usuario asignado no encontrado con ID: " + assigneeId));
+                task.setAssignedTo(assignedTo);
+            } else {
+                task.setAssignedTo(null);
+            }
+        }
+
+        if (updates.containsKey("description") && updates.get("description") != null) {
+            String desc = String.valueOf(updates.get("description")).trim();
+            if (!desc.isBlank()) {
+                task.setDescription(desc);
+            }
+        }
+
+        if (updates.containsKey("code") && updates.get("code") != null) {
+            String code = String.valueOf(updates.get("code")).trim();
+            if (!code.isBlank()) {
+                task.setCode(code.toUpperCase());
+            }
+        }
+
+        if (updates.containsKey("userStoryId") && updates.get("userStoryId") != null) {
+            Long storyId = Long.valueOf(String.valueOf(updates.get("userStoryId")));
+            if (!storyId.equals(task.getUserStory().getId())) {
+                UserStory newStory = userStoryService.findEntityById(storyId);
+                task.setUserStory(newStory);
+            }
         }
 
         Task updated = taskRepository.save(Objects.requireNonNull(task));

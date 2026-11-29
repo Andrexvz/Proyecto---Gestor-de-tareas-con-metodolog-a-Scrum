@@ -222,4 +222,110 @@ test('Gestión de Sprints y Métricas (Etapa 4) - Suite Automatizada', async (t)
     assert.ok(html.includes('Sin datos de velocidad disponibles'), 'Debe mostrar estado vacío en velocidad');
     assert.ok(html.includes('Sin tareas en ejecución'), 'Debe mostrar estado vacío en tareas');
   });
+
+  await t.test('5. Regresión Sprint Creation - Renderizado y presencia de controles de creación', () => {
+    const html = renderToString(
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(SprintsView, {
+          project: mockProject,
+          sprints: [mockSprintActive],
+          stories: mockStories,
+          onGoToKanban: () => {},
+          onRefresh: async () => {},
+        })
+      )
+    );
+
+    assert.ok(html.includes('Crear Sprint') || html.includes('Planificación y Gestión de Sprints'), 'Debe incluir botón o vista para crear Sprint');
+    assert.ok(html.includes('Sprint 1 - Autenticación y Core'), 'Debe mostrar el Sprint existente');
+  });
+
+  await t.test('6. Regresión Error Handling - apiFetch extrae mensajes específicos de validación', async () => {
+    const { apiFetch, ApiError } = await import('../src/lib/api.js');
+    
+    // Simular un mock de fetch global para probar que apiFetch procesa validationErrors
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => {
+        return {
+          ok: false,
+          status: 400,
+          json: async () => ({
+            status: 400,
+            error: 'Error de validación de campos',
+            validationErrors: {
+              projectId: 'El ID del proyecto es requerido',
+            },
+          }),
+        } as any;
+      };
+
+      await assert.rejects(
+        async () => {
+          await apiFetch('/api/v1/projects/1/sprints', {
+            method: 'POST',
+            body: JSON.stringify({ name: 'Sprint Test' }),
+          });
+        },
+        (err: any) => {
+          assert.ok(err instanceof ApiError, 'Debe ser una instancia de ApiError');
+          assert.equal(err.status, 400);
+          assert.ok(
+            err.message.includes('El ID del proyecto es requerido'),
+            `El mensaje de error debe ser específico: ${err.message}`
+          );
+          return true;
+        }
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  await t.test('7. Regresión Estados Sprint - Sprints con status PLANNED y PLANNING se representan como Planificación y muestran Iniciar Sprint', async () => {
+    const { isSprintPlanning, isSprintActive, isSprintClosed } = await import('../src/components/UIHelpers.js');
+
+    // 1. Verificación de helpers de normalización
+    assert.equal(isSprintPlanning('PLANNED'), true, 'PLANNED debe ser reconocido como planificación');
+    assert.equal(isSprintPlanning('PLANNING'), true, 'PLANNING debe ser reconocido como planificación');
+    assert.equal(isSprintPlanning('planned'), true, 'Tolerante a mayúsculas y minúsculas');
+    assert.equal(isSprintActive('ACTIVE'), true, 'ACTIVE debe ser reconocido como activo');
+    assert.equal(isSprintClosed('COMPLETED'), true, 'COMPLETED debe ser reconocido como cerrado');
+    assert.equal(isSprintClosed('CLOSED'), true, 'CLOSED debe ser reconocido como cerrado');
+
+    // 2. Renderizado de Sprint con status PLANNED (reproducción exacta del caso Sprint Demo SENA)
+    const mockSprintPlanned: Sprint = {
+      id: 75,
+      projectId: 101,
+      name: 'Sprint Demo SENA',
+      goal: 'Demostración de entregables del Sprint 3',
+      startDate: '2026-11-20',
+      endDate: '2026-12-05',
+      status: 'PLANNED' as any,
+    };
+
+    const html = renderToString(
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(SprintsView, {
+          project: { ...mockProject, activeSprint: null, myRole: 'SCRUM_MASTER' },
+          sprints: [mockSprintPlanned],
+          stories: [],
+          onGoToKanban: () => {},
+          onRefresh: async () => {},
+        })
+      )
+    );
+
+    // Debe mostrar la insignia "Planificación" y NO "Cerrado"
+    assert.ok(html.includes('Sprint Demo SENA'), 'Debe renderizar el sprint por su nombre');
+    assert.ok(html.includes('Planificación'), 'Debe renderizar la insignia de estado Planificación');
+    assert.ok(!html.includes('Cerrado'), 'NO debe renderizarse erróneamente como Cerrado');
+
+    // Debe mostrar el botón "Iniciar Sprint" disponible para el Scrum Master
+    assert.ok(html.includes('Iniciar Sprint'), 'Debe ofrecer el botón para Iniciar Sprint a un Sprint en planificación');
+  });
 });
