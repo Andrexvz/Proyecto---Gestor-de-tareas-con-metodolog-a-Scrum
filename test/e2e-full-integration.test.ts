@@ -538,4 +538,122 @@ describe('Agile Velocity - Auditoría e Integración Completa Sprint 3 (SENA)', 
     assert.equal(closedData.status, 'CLOSED', 'El Sprint cerrado debe reportar CLOSED');
     assert.ok(closedData.closedAt, 'El Sprint cerrado debe tener marca de tiempo closedAt');
   });
+
+  it('Entregable 9: Transiciones Kanban y preservación de atributos (Preservación de responsable en TODO -> IN_PROGRESS -> TESTING -> DONE y desasignación intencional)', async () => {
+    const { token } = await loginUser('admin@velocity.dev');
+
+    // 1. Obtener historias del proyecto 1
+    const storiesRes = await fetch(`${API_BASE}/stories/project/1`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(storiesRes.status, 200);
+    const stories = await storiesRes.json();
+    assert.ok(stories.length > 0, 'Debe haber historias en el proyecto 1');
+    const storyId = stories[0].id;
+
+    // 2. Crear tarea técnica asignada a Elena Vance (ID 1)
+    const taskDesc = `Tarea prueba transiciones Kanban ${Date.now()}`;
+    const createRes = await fetch(`${API_BASE}/stories/${storyId}/tasks`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        description: taskDesc,
+        assignedToId: 1,
+      }),
+    });
+    assert.equal(createRes.status, 201, 'Tarea creada exitosamente');
+    const createData = await createRes.json();
+    const taskId = createData.task?.id;
+    assert.ok(taskId > 0, 'Debe retornar un ID de tarea válido');
+    assert.equal(createData.task.status, 'TODO', 'Estado inicial debe ser TODO');
+    assert.equal(createData.task.assignedToId, 1, 'Debe estar asignada a Elena Vance (1)');
+
+    // 3. Transición 1: TODO -> IN_PROGRESS enviando solo { status: 'IN_PROGRESS' } (simulando arrastre o selector)
+    const t1Res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: 'IN_PROGRESS' }),
+    });
+    assert.equal(t1Res.status, 200, 'Transición a IN_PROGRESS exitosa');
+    const t1Data = await t1Res.json();
+    assert.equal(t1Data.task.status, 'IN_PROGRESS', 'El estado debe haber cambiado a IN_PROGRESS');
+    assert.equal(t1Data.task.assignedToId, 1, 'EL RESPONSABLE DEBE PRESERVARSE TRAS MOVER A IN_PROGRESS');
+    assert.equal(t1Data.task.description, taskDesc, 'La descripción debe preservarse');
+
+    // 4. Transición 2: IN_PROGRESS -> TESTING enviando solo { status: 'TESTING' }
+    const t2Res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: 'TESTING' }),
+    });
+    assert.equal(t2Res.status, 200, 'Transición a TESTING exitosa');
+    const t2Data = await t2Res.json();
+    assert.equal(t2Data.task.status, 'TESTING', 'El estado debe haber cambiado a TESTING');
+    assert.equal(t2Data.task.assignedToId, 1, 'El responsable debe preservarse tras mover a TESTING');
+
+    // 5. Transición 3: TESTING -> DONE enviando solo { status: 'DONE' }
+    const t3Res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: 'DONE' }),
+    });
+    assert.equal(t3Res.status, 200, 'Transición a DONE exitosa');
+    const t3Data = await t3Res.json();
+    assert.equal(t3Data.task.status, 'DONE', 'El estado debe haber cambiado a DONE');
+    assert.equal(t3Data.task.assignedToId, 1, 'El responsable debe preservarse tras mover a DONE');
+
+    // 6. Desasignación intencional enviando { assignedToId: null }
+    const unassignRes = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ assignedToId: null }),
+    });
+    assert.equal(unassignRes.status, 200, 'Desasignación intencional exitosa');
+    const unassignData = await unassignRes.json();
+    assert.equal(unassignData.task.assignedToId, null, 'El responsable debe ser null tras desasignar');
+    assert.equal(unassignData.task.status, 'DONE', 'El estado DONE debe preservarse');
+
+    // 7. Re-asignación explícita enviando { assignedToId: 1 }
+    const reassignRes = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ assignedToId: 1 }),
+    });
+    assert.equal(reassignRes.status, 200, 'Reasignación exitosa');
+    const reassignData = await reassignRes.json();
+    assert.equal(reassignData.task.assignedToId, 1, 'El responsable debe ser 1 tras reasignar');
+    assert.equal(reassignData.task.status, 'DONE', 'El estado DONE debe preservarse');
+
+    // 8. Transición mediante endpoint dedicado /api/v1/tasks/{id}/kanban-status
+    const kanbanRes = await fetch(`${API_BASE}/tasks/${taskId}/kanban-status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: 'TODO' }),
+    });
+    assert.equal(kanbanRes.status, 200, 'Actualización vía kanban-status exitosa');
+    const kanbanData = await kanbanRes.json();
+    assert.equal(kanbanData.task.status, 'TODO', 'El estado debe ser TODO');
+    assert.equal(kanbanData.task.assignedToId, 1, 'El responsable debe preservarse vía kanban-status');
+  });
 });

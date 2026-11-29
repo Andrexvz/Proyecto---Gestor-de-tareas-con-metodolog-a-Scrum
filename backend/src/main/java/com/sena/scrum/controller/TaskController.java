@@ -80,9 +80,9 @@ public class TaskController {
     @Operation(summary = "Modificar campos de tarea", description = "Actualiza parcialmente la tarea.")
     public ResponseEntity<Map<String, Object>> patchTask(
             @PathVariable Long id,
-            @RequestBody TaskRequest request
+            @RequestBody Map<String, Object> updates
     ) {
-        TaskResponse updated = taskService.updateTask(id, request);
+        TaskResponse updated = taskService.patchTask(id, updates);
         return ResponseEntity.ok(Map.of("task", updated));
     }
 

@@ -15,11 +15,22 @@ public class TaskRequest {
 
     private Long assignedToId;
 
+    @Builder.Default
+    private boolean assignedToIdSet = false;
+
     private String code;
 
     @NotBlank(message = "La descripción de la tarea es requerida")
     private String description;
 
-    @Builder.Default
-    private TaskStatus status = TaskStatus.TODO;
+    private TaskStatus status;
+
+    public void setAssignedToId(Long assignedToId) {
+        this.assignedToId = assignedToId;
+        this.assignedToIdSet = true;
+    }
+
+    public boolean isAssignedToIdSet() {
+        return assignedToIdSet || assignedToId != null;
+    }
 }
