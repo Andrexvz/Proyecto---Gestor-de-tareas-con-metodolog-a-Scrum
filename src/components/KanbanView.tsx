@@ -30,7 +30,7 @@ import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { ImpedimentModal } from './ImpedimentModal';
-import { PrioritySignal, SprintStatusText, TaskColumnLabel, UserAvatar } from './UIHelpers';
+import { PrioritySignal, SprintStatusText, TaskColumnLabel, UserAvatar, isSprintActive } from './UIHelpers';
 import {
   Button,
   Input,
@@ -374,7 +374,7 @@ export function KanbanView({
     useSensor(KeyboardSensor)
   );
 
-  const activeSprint = sprints.find((s) => s.status === 'ACTIVE') ?? null;
+  const activeSprint = sprints.find((s) => isSprintActive(s.status)) ?? null;
 
   const projectUsers = useMemo(() => {
     const memberIds = new Set(project.members.map((m) => m.userId));

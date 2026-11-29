@@ -14,7 +14,6 @@ import java.time.LocalDate;
 @Builder
 public class SprintRequest {
 
-    @NotNull(message = "El ID del proyecto es requerido")
     private Long projectId;
 
     @NotBlank(message = "El nombre del Sprint es requerido")

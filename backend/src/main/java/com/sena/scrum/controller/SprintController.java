@@ -47,7 +47,15 @@ public class SprintController {
             @Valid @RequestBody SprintRequest request
     ) {
         if (projectId != null) {
+            if (request.getProjectId() != null && !projectId.equals(request.getProjectId())) {
+                throw new IllegalArgumentException(
+                        "El ID del proyecto en la ruta (" + projectId + ") no coincide con el del cuerpo (" + request.getProjectId() + ")"
+                );
+            }
             request.setProjectId(projectId);
+        }
+        if (request.getProjectId() == null || request.getProjectId() <= 0) {
+            throw new IllegalArgumentException("El ID del proyecto es requerido y debe ser mayor a cero");
         }
         SprintResponse created = sprintService.createSprint(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("sprint", created));

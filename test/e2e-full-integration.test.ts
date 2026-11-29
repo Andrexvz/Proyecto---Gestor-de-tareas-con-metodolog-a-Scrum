@@ -324,4 +324,336 @@ describe('Agile Velocity - Auditoría e Integración Completa Sprint 3 (SENA)', 
     const bridgeNoTokenBody = await bridgeNoToken.text();
     assert.ok(!bridgeNoTokenBody.includes('500'), 'El bridge de frontend no debe recibir ni emitir 500');
   });
+
+  it('Entregable 7: Creación de Sprints con projectId dinámico, validación de ruta y RBAC', async () => {
+    const { token: smToken } = await loginUser('sm@velocity.dev');
+    const sprintName = `Sprint Regresion ${Date.now()}`;
+
+    // 1. Crear Sprint enviando projectId dinámico en el cuerpo (solución del frontend)
+    const createWithBody = await fetch(`${API_BASE}/projects/1/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${smToken}`,
+      },
+      body: JSON.stringify({
+        projectId: 1,
+        name: sprintName,
+        goal: 'Validar recepción dinámica de projectId y sincronización con ruta',
+        startDate: '2026-12-01',
+        endDate: '2026-12-15',
+      }),
+    });
+    assert.equal(createWithBody.status, 201, 'Debe crear Sprint exitosamente con 201 Created');
+    const createdData = await createWithBody.json();
+    assert.ok(createdData.sprint?.id > 0, 'El sprint creado debe tener ID positivo');
+    assert.equal(createdData.sprint.name, sprintName);
+    assert.equal(createdData.sprint.projectId, 1);
+
+    // 2. Crear Sprint omitiendo projectId del cuerpo pero presente en ruta (tolerancia y resiliencia)
+    const sprintName2 = `Sprint Ruta ${Date.now()}`;
+    const createFromPath = await fetch(`${API_BASE}/projects/1/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${smToken}`,
+      },
+      body: JSON.stringify({
+        name: sprintName2,
+        goal: 'Validar extracción automática desde la ruta URL',
+        startDate: '2026-12-16',
+        endDate: '2026-12-30',
+      }),
+    });
+    assert.equal(createFromPath.status, 201, 'Debe crear Sprint con 201 extrayendo projectId de la ruta');
+    const pathCreatedData = await createFromPath.json();
+    assert.equal(pathCreatedData.sprint.projectId, 1);
+
+    // 3. Crear Sprint con discrepancia entre ruta y cuerpo (projectId=1 vs projectId=2) -> 400 Bad Request
+    const mismatchRes = await fetch(`${API_BASE}/projects/1/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${smToken}`,
+      },
+      body: JSON.stringify({
+        projectId: 2,
+        name: 'Sprint Discrepancia',
+        goal: 'Debe fallar por disparidad de IDs',
+        startDate: '2026-12-01',
+        endDate: '2026-12-15',
+      }),
+    });
+    assert.equal(mismatchRes.status, 400, 'Discrepancia entre ruta y cuerpo debe responder 400 Bad Request');
+    const mismatchData = await mismatchRes.json();
+    assert.ok(
+      (mismatchData.message || mismatchData.error).includes('no coincide con el del cuerpo'),
+      'Debe advertir la discrepancia de IDs de proyecto'
+    );
+
+    // 4. Intento de creación con rol DEVELOPER -> 403 Forbidden (RBAC)
+    const { token: devToken } = await loginUser('dev1@velocity.dev');
+    const devForbidden = await fetch(`${API_BASE}/projects/1/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${devToken}`,
+      },
+      body: JSON.stringify({
+        projectId: 1,
+        name: 'Sprint No Autorizado',
+        goal: 'Debe ser bloqueado por RBAC',
+        startDate: '2026-12-01',
+        endDate: '2026-12-15',
+      }),
+    });
+    assert.equal(devForbidden.status, 403, 'Usuario DEVELOPER no puede crear Sprints (RBAC)');
+
+    // 5. Verificación a través del puente Express en puerto 3000
+    const bridgeSprintName = `Sprint Bridge ${Date.now()}`;
+    const bridgeRes = await fetch('http://localhost:3000/api/v1/projects/1/sprints', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${smToken}`,
+      },
+      body: JSON.stringify({
+        projectId: 1,
+        name: bridgeSprintName,
+        goal: 'Validar paso por el proxy inverso del frontend',
+        startDate: '2027-01-01',
+        endDate: '2027-01-15',
+      }),
+    });
+    assert.equal(bridgeRes.status, 201, 'Creación vía puerto 3000 proxy debe responder 201');
+    const bridgeData = await bridgeRes.json();
+    assert.equal(bridgeData.sprint.name, bridgeSprintName);
+  });
+
+  it('Entregable 8: Ciclo de vida completo del Sprint (Creación en Planificación -> Inicio -> Cierre canónico)', async () => {
+    const { token: adminToken } = await loginUser('admin@velocity.dev');
+    
+    // Crear proyecto aislado para el ciclo de vida sin colisionar con sprints activos de CBA
+    const projectCode = `LC${Math.floor(Math.random() * 8999 + 1000)}`;
+    const newProjRes = await fetch(`${API_BASE}/projects`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        name: `Proyecto Lifecycle ${Date.now()}`,
+        code: projectCode,
+        description: 'Proyecto dedicado para validación del ciclo de vida de Sprint',
+      }),
+    });
+    assert.equal(newProjRes.status, 201, 'Proyecto creado exitosamente para el test de ciclo');
+    const newProjData = await newProjRes.json();
+    const testProjectId = newProjData.project?.id || newProjData.id;
+    assert.ok(testProjectId > 0, 'El proyecto creado debe tener ID válido');
+
+    const lifecycleSprintName = `Sprint Ciclo Vida ${Date.now()}`;
+
+    // 1. Crear nuevo Sprint en el proyecto aislado
+    const createRes = await fetch(`${API_BASE}/projects/${testProjectId}/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        projectId: testProjectId,
+        name: lifecycleSprintName,
+        goal: 'Demostrar ciclo completo de planificación, activación y cierre',
+        startDate: '2027-02-01',
+        endDate: '2027-02-15',
+      }),
+    });
+    assert.equal(createRes.status, 201, 'Sprint creado exitosamente (201)');
+    const createData = await createRes.json();
+    const sprintId = createData.sprint?.id;
+    assert.ok(sprintId > 0, 'Debe devolver un ID de sprint válido');
+    assert.equal(createData.sprint.status, 'PLANNING', 'El Sprint recién creado debe tener estado PLANNING');
+
+    // 2. Consultar por ID para validar serialización canónica
+    const getRes = await fetch(`${API_BASE}/sprints/${sprintId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(getRes.status, 200);
+    const getData = await getRes.json();
+    assert.equal(getData.status, 'PLANNING', 'Consulta individual de sprint debe reportar PLANNING');
+
+    // 3. Iniciar el Sprint (POST /api/v1/sprints/{id}/start)
+    const startRes = await fetch(`${API_BASE}/sprints/${sprintId}/start`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(startRes.status, 200, 'Iniciar Sprint debe responder 200 OK');
+    const startData = await startRes.json();
+    assert.equal(startData.sprint?.status, 'ACTIVE', 'El Sprint iniciado debe tener estado ACTIVE');
+
+    // 4. Intentar iniciar un segundo Sprint mientras este está activo debe respetar la regla Scrum de único activo
+    const sprint2Name = `Sprint Concurrente ${Date.now()}`;
+    const create2Res = await fetch(`${API_BASE}/projects/${testProjectId}/sprints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        projectId: testProjectId,
+        name: sprint2Name,
+        goal: 'Sprint concurrente para probar regla de unicidad activa',
+        startDate: '2027-03-01',
+        endDate: '2027-03-15',
+      }),
+    });
+    const create2Data = await create2Res.json();
+    const sprint2Id = create2Data.sprint?.id;
+
+    const start2Res = await fetch(`${API_BASE}/sprints/${sprint2Id}/start`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(start2Res.status, 400, 'Iniciar un segundo Sprint debe rechazar con 400 por regla de negocio');
+
+    // 5. Cerrar el Sprint activo (POST /api/v1/sprints/{id}/close)
+    const closeRes = await fetch(`${API_BASE}/sprints/${sprintId}/close`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        destination: 'BACKLOG',
+      }),
+    });
+    assert.equal(closeRes.status, 200, 'Cerrar Sprint debe responder 200 OK');
+
+    // 6. Validar que el Sprint ahora tiene estado CLOSED
+    const verifyClosed = await fetch(`${API_BASE}/sprints/${sprintId}`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const closedData = await verifyClosed.json();
+    assert.equal(closedData.status, 'CLOSED', 'El Sprint cerrado debe reportar CLOSED');
+    assert.ok(closedData.closedAt, 'El Sprint cerrado debe tener marca de tiempo closedAt');
+  });
+
+  it('Entregable 9: Transiciones Kanban y preservación de atributos (Preservación de responsable en TODO -> IN_PROGRESS -> TESTING -> DONE y desasignación intencional)', async () => {
+    const { token } = await loginUser('admin@velocity.dev');
+
+    // 1. Obtener historias del proyecto 1
+    const storiesRes = await fetch(`${API_BASE}/stories/project/1`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(storiesRes.status, 200);
+    const stories = await storiesRes.json();
+    assert.ok(stories.length > 0, 'Debe haber historias en el proyecto 1');
+    const storyId = stories[0].id;
+
+    // 2. Crear tarea técnica asignada a Elena Vance (ID 1)
+    const taskDesc = `Tarea prueba transiciones Kanban ${Date.now()}`;
+    const createRes = await fetch(`${API_BASE}/stories/${storyId}/tasks`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        description: taskDesc,
+        assignedToId: 1,
+      }),
+    });
+    assert.equal(createRes.status, 201, 'Tarea creada exitosamente');
+    const createData = await createRes.json();
+    const taskId = createData.task?.id;
+    assert.ok(taskId > 0, 'Debe retornar un ID de tarea válido');
+    assert.equal(createData.task.status, 'TODO', 'Estado inicial debe ser TODO');
+    assert.equal(createData.task.assignedToId, 1, 'Debe estar asignada a Elena Vance (1)');
+
+    // 3. Transición 1: TODO -> IN_PROGRESS enviando solo { status: 'IN_PROGRESS' } (simulando arrastre o selector)
+    const t1Res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: 'IN_PROGRESS' }),
+    });
+    assert.equal(t1Res.status, 200, 'Transición a IN_PROGRESS exitosa');
+    const t1Data = await t1Res.json();
+    assert.equal(t1Data.task.status, 'IN_PROGRESS', 'El estado debe haber cambiado a IN_PROGRESS');
+    assert.equal(t1Data.task.assignedToId, 1, 'EL RESPONSABLE DEBE PRESERVARSE TRAS MOVER A IN_PROGRESS');
+    assert.equal(t1Data.task.description, taskDesc, 'La descripción debe preservarse');
+
+    // 4. Transición 2: IN_PROGRESS -> TESTING enviando solo { status: 'TESTING' }
+    const t2Res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: 'TESTING' }),
+    });
+    assert.equal(t2Res.status, 200, 'Transición a TESTING exitosa');
+    const t2Data = await t2Res.json();
+    assert.equal(t2Data.task.status, 'TESTING', 'El estado debe haber cambiado a TESTING');
+    assert.equal(t2Data.task.assignedToId, 1, 'El responsable debe preservarse tras mover a TESTING');
+
+    // 5. Transición 3: TESTING -> DONE enviando solo { status: 'DONE' }
+    const t3Res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: 'DONE' }),
+    });
+    assert.equal(t3Res.status, 200, 'Transición a DONE exitosa');
+    const t3Data = await t3Res.json();
+    assert.equal(t3Data.task.status, 'DONE', 'El estado debe haber cambiado a DONE');
+    assert.equal(t3Data.task.assignedToId, 1, 'El responsable debe preservarse tras mover a DONE');
+
+    // 6. Desasignación intencional enviando { assignedToId: null }
+    const unassignRes = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ assignedToId: null }),
+    });
+    assert.equal(unassignRes.status, 200, 'Desasignación intencional exitosa');
+    const unassignData = await unassignRes.json();
+    assert.equal(unassignData.task.assignedToId, null, 'El responsable debe ser null tras desasignar');
+    assert.equal(unassignData.task.status, 'DONE', 'El estado DONE debe preservarse');
+
+    // 7. Re-asignación explícita enviando { assignedToId: 1 }
+    const reassignRes = await fetch(`${API_BASE}/tasks/${taskId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ assignedToId: 1 }),
+    });
+    assert.equal(reassignRes.status, 200, 'Reasignación exitosa');
+    const reassignData = await reassignRes.json();
+    assert.equal(reassignData.task.assignedToId, 1, 'El responsable debe ser 1 tras reasignar');
+    assert.equal(reassignData.task.status, 'DONE', 'El estado DONE debe preservarse');
+
+    // 8. Transición mediante endpoint dedicado /api/v1/tasks/{id}/kanban-status
+    const kanbanRes = await fetch(`${API_BASE}/tasks/${taskId}/kanban-status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ status: 'TODO' }),
+    });
+    assert.equal(kanbanRes.status, 200, 'Actualización vía kanban-status exitosa');
+    const kanbanData = await kanbanRes.json();
+    assert.equal(kanbanData.task.status, 'TODO', 'El estado debe ser TODO');
+    assert.equal(kanbanData.task.assignedToId, 1, 'El responsable debe preservarse vía kanban-status');
+  });
 });

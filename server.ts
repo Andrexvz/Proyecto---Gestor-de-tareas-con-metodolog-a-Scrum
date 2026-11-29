@@ -643,8 +643,17 @@ async function startServer() {
     authenticateToken,
     requireProjectAccess(['ADMIN', 'PRODUCT_OWNER', 'SCRUM_MASTER']),
     (req: AuthRequest, res) => {
-      const projectId = Number(req.params.projectId);
-      const { name, goal, startDate, endDate } = req.body ?? {};
+      const pathProjectId = Number(req.params.projectId);
+      const { projectId: bodyProjectId, name, goal, startDate, endDate } = req.body ?? {};
+      if (bodyProjectId !== undefined && bodyProjectId !== null && Number(bodyProjectId) !== pathProjectId) {
+        res.status(400).json({ error: `El ID del proyecto en la ruta (${pathProjectId}) no coincide con el del cuerpo (${bodyProjectId})` });
+        return;
+      }
+      const projectId = pathProjectId || Number(bodyProjectId);
+      if (!projectId || isNaN(projectId)) {
+        res.status(400).json({ error: 'El ID del proyecto es requerido' });
+        return;
+      }
       if (!name || !startDate || !endDate) {
         res.status(400).json({ error: 'Nombre y rango de fechas son obligatorios' });
         return;

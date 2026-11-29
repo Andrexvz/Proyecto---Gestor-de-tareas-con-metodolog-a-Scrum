@@ -51,7 +51,15 @@ public class TaskController {
             @Valid @RequestBody TaskRequest request
     ) {
         if (storyId != null) {
+            if (request.getUserStoryId() != null && !storyId.equals(request.getUserStoryId())) {
+                throw new IllegalArgumentException(
+                        "El ID de la historia en la ruta (" + storyId + ") no coincide con el del cuerpo (" + request.getUserStoryId() + ")"
+                );
+            }
             request.setUserStoryId(storyId);
+        }
+        if (request.getUserStoryId() == null || request.getUserStoryId() <= 0) {
+            throw new IllegalArgumentException("El ID de la historia de usuario es requerido y debe ser mayor a cero");
         }
         TaskResponse created = taskService.createTask(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("task", created));
@@ -72,9 +80,9 @@ public class TaskController {
     @Operation(summary = "Modificar campos de tarea", description = "Actualiza parcialmente la tarea.")
     public ResponseEntity<Map<String, Object>> patchTask(
             @PathVariable Long id,
-            @RequestBody TaskRequest request
+            @RequestBody Map<String, Object> updates
     ) {
-        TaskResponse updated = taskService.updateTask(id, request);
+        TaskResponse updated = taskService.patchTask(id, updates);
         return ResponseEntity.ok(Map.of("task", updated));
     }
 
