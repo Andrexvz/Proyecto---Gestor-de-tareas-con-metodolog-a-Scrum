@@ -21,4 +21,6 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findByAssignedToId(Long assignedToId);
 
     long countByUserStoryId(Long userStoryId);
+
+    boolean existsByUserStoryIdAndCode(Long userStoryId, String code);
 }

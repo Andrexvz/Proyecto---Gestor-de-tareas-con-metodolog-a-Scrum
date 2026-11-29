@@ -12,6 +12,12 @@ public class SprintStatusConverter implements AttributeConverter<SprintStatus, S
         if (attribute == null) {
             return null;
         }
+        if (attribute == SprintStatus.PLANNED || attribute == SprintStatus.PLANNING) {
+            return "PLANNING";
+        }
+        if (attribute == SprintStatus.COMPLETED || attribute == SprintStatus.CLOSED) {
+            return "CLOSED";
+        }
         return attribute.name();
     }
 
@@ -22,10 +28,10 @@ public class SprintStatusConverter implements AttributeConverter<SprintStatus, S
         }
         String upper = dbData.trim().toUpperCase();
         if ("CLOSED".equals(upper) || "COMPLETED".equals(upper)) {
-            return SprintStatus.COMPLETED;
+            return SprintStatus.CLOSED;
         }
         if ("PLANNING".equals(upper) || "PLANNED".equals(upper)) {
-            return SprintStatus.PLANNED;
+            return SprintStatus.PLANNING;
         }
         if ("ACTIVE".equals(upper)) {
             return SprintStatus.ACTIVE;

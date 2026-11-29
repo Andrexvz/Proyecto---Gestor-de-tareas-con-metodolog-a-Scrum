@@ -64,10 +64,19 @@ export async function apiFetch<T>(
     if (response.status === 401 && !options.skipAuthRedirect) {
       setStoredToken(null);
       onUnauthorizedHandler?.(
-        data?.error || 'Tu sesión ha expirado. Por favor, ingresa nuevamente'
+        data?.message || data?.error || 'Tu sesión ha expirado. Por favor, ingresa nuevamente'
       );
     }
-    throw new ApiError(data?.error || 'Error inesperado en el servidor', response.status);
+    let errorMessage = data?.message || data?.error;
+    if (data?.validationErrors && typeof data.validationErrors === 'object') {
+      const fieldErrors = Object.entries(data.validationErrors)
+        .map(([field, msg]) => `${field}: ${msg}`)
+        .join('. ');
+      if (fieldErrors) {
+        errorMessage = fieldErrors;
+      }
+    }
+    throw new ApiError(errorMessage || 'Error inesperado en el servidor', response.status);
   }
 
   return data as T;

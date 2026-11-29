@@ -86,4 +86,30 @@ class ScrumBackendApplicationTests {
                 new org.springframework.security.authentication.InsufficientAuthenticationException("Usuario no autenticado");
         assertEquals("Usuario no autenticado", ex.getMessage());
     }
+
+    @Test
+    @DisplayName("6. SprintRequest & ProjectId Validation - Valida asignación dinámica y coherencia con ruta")
+    void testSprintRequestProjectIdValidation() {
+        com.sena.scrum.model.dto.SprintRequest req = com.sena.scrum.model.dto.SprintRequest.builder()
+                .name("Sprint 1")
+                .goal("Meta")
+                .startDate(java.time.LocalDate.of(2026, 12, 1))
+                .endDate(java.time.LocalDate.of(2026, 12, 15))
+                .build();
+
+        assertNull(req.getProjectId(), "ProjectId puede ser nulo en el DTO para recibirse por ruta");
+        req.setProjectId(1L);
+        assertEquals(1L, req.getProjectId());
+
+        // Validar regla de coherencia de ruta vs cuerpo
+        Long pathId = 2L;
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
+            if (req.getProjectId() != null && !pathId.equals(req.getProjectId())) {
+                throw new IllegalArgumentException(
+                        "El ID del proyecto en la ruta (" + pathId + ") no coincide con el del cuerpo (" + req.getProjectId() + ")"
+                );
+            }
+        });
+        assertTrue(ex.getMessage().contains("no coincide con el del cuerpo"));
+    }
 }

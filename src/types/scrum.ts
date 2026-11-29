@@ -1,6 +1,6 @@
 export type GlobalRole = 'ADMIN' | 'USER';
 export type ScrumRole = 'PRODUCT_OWNER' | 'SCRUM_MASTER' | 'DEVELOPER';
-export type SprintStatus = 'PLANNING' | 'ACTIVE' | 'CLOSED';
+export type SprintStatus = 'PLANNING' | 'ACTIVE' | 'CLOSED' | 'PLANNED' | 'COMPLETED';
 export type StoryPriority = 'HIGH' | 'MEDIUM' | 'LOW';
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'TESTING' | 'DONE';
 

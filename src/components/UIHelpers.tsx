@@ -53,8 +53,25 @@ export function PrioritySignal({ priority }: { priority: StoryPriority }) {
   );
 }
 
-export function SprintStatusText({ status }: { status: SprintStatus }) {
-  if (status === 'ACTIVE') {
+export function isSprintPlanning(status: SprintStatus | string | null | undefined): boolean {
+  if (!status) return false;
+  const upper = String(status).trim().toUpperCase();
+  return upper === 'PLANNING' || upper === 'PLANNED';
+}
+
+export function isSprintActive(status: SprintStatus | string | null | undefined): boolean {
+  if (!status) return false;
+  return String(status).trim().toUpperCase() === 'ACTIVE';
+}
+
+export function isSprintClosed(status: SprintStatus | string | null | undefined): boolean {
+  if (!status) return false;
+  const upper = String(status).trim().toUpperCase();
+  return upper === 'CLOSED' || upper === 'COMPLETED';
+}
+
+export function SprintStatusText({ status }: { status: SprintStatus | string }) {
+  if (isSprintActive(status)) {
     return (
       <Badge
         variant="success"
@@ -66,7 +83,7 @@ export function SprintStatusText({ status }: { status: SprintStatus }) {
       </Badge>
     );
   }
-  if (status === 'PLANNING') {
+  if (isSprintPlanning(status)) {
     return (
       <Badge
         variant="info"
