@@ -19,6 +19,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ProjectService {
 
+    private final ProjectAuthorizationService authorization;
+
     private final ProjectRepository projectRepository;
     private final SprintRepository sprintRepository;
     private final UserStoryRepository userStoryRepository;
@@ -30,15 +32,14 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public List<ProjectResponse> getAllProjects() {
-        return projectRepository.findAll().stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return getAllProjects(authorization.currentUser());
     }
 
     @Transactional(readOnly = true)
     public List<ProjectResponse> getAllProjects(User user) {
+        authorization.requireActor(user);
         List<Project> list;
-        if (user == null || "ADMIN".equals(user.getGlobalRole())) {
+        if (authorization.isAdmin(authorization.currentUser())) {
             list = projectRepository.findAll();
         } else {
             Set<Long> userProjectIds = membershipRepository.findByUserId(user.getId()).stream()
@@ -59,6 +60,7 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public ProjectWorkspaceResponse getProjectWorkspace(Long id, User user) {
+        authorization.requireActor(user);
         Project project = findEntityById(id);
         ProjectResponse projectResponse = mapToResponse(project, user);
 
@@ -111,6 +113,7 @@ public class ProjectService {
 
     @Transactional
     public ProjectResponse createProject(ProjectRequest request) {
+        authorization.requireProjectCreation();
         String code = request.getCode().toUpperCase().trim();
         if (projectRepository.existsByCode(code)) {
             throw new BusinessRuleException("Ya existe un proyecto con el código: " + code);
@@ -122,11 +125,18 @@ public class ProjectService {
                 .description(request.getDescription())
                 .build();
 
-        return mapToResponse(projectRepository.save(Objects.requireNonNull(project)));
+        Project saved = projectRepository.save(Objects.requireNonNull(project));
+        User creator = authorization.currentUser();
+        if (!authorization.isAdmin(creator)) {
+            membershipRepository.save(ProjectMembership.builder().project(saved).user(creator)
+                    .scrumRole(com.sena.scrum.model.enums.ScrumRole.PRODUCT_OWNER).build());
+        }
+        return mapToResponse(saved);
     }
 
     @Transactional
     public ProjectResponse updateProject(Long id, ProjectRequest request) {
+        authorization.requireRoles(id, com.sena.scrum.model.enums.ScrumRole.PRODUCT_OWNER);
         Project project = findEntityById(id);
 
         String newCode = request.getCode().toUpperCase().trim();
@@ -143,17 +153,19 @@ public class ProjectService {
 
     @Transactional
     public void deleteProject(Long id) {
+        authorization.requireAdmin();
         Project project = findEntityById(id);
         projectRepository.delete(Objects.requireNonNull(project));
     }
 
     public Project findEntityById(Long id) {
+        authorization.requireRead(id);
         return projectRepository.findById(Objects.requireNonNull(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Proyecto no encontrado con ID: " + id));
     }
 
     public ProjectResponse mapToResponse(Project project) {
-        return mapToResponse(project, null);
+        return mapToResponse(project, authorization.currentUser());
     }
 
     public ProjectResponse mapToResponse(Project project, User user) {

@@ -25,6 +25,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TaskCommentService {
 
+    private final ProjectAuthorizationService authorization;
+
     private final TaskCommentRepository commentRepository;
     private final TaskRepository taskRepository;
     private final ProjectMembershipRepository membershipRepository;
@@ -74,22 +76,13 @@ public class TaskCommentService {
     }
 
     private void validateCanRead(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isMember = membershipRepository.findByProjectIdAndUserId(projectId, user.getId()).isPresent();
-        if (!isMember) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a este proyecto");
-        }
+        authorization.requireActor(user);
+        authorization.requireRead(projectId);
     }
 
     private void validateCanPost(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isDevOrSm = membershipRepository.findByProjectIdAndUserId(projectId, user.getId())
-                .map(m -> m.getScrumRole() == ScrumRole.DEVELOPER || m.getScrumRole() == ScrumRole.SCRUM_MASTER)
-                .orElse(false);
-        if (!isDevOrSm) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Solo los roles Developer y Scrum Master del proyecto pueden publicar comentarios (HU #12)");
-        }
+        authorization.requireActor(user);
+        authorization.requireRoles(projectId, ScrumRole.DEVELOPER, ScrumRole.SCRUM_MASTER);
     }
 
     public TaskCommentResponse toResponse(TaskComment comment) {

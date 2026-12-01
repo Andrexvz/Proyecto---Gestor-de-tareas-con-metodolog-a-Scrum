@@ -5,6 +5,7 @@ import com.sena.scrum.model.enums.ImpedimentStatus;
 import com.sena.scrum.model.enums.SprintStatus;
 import com.sena.scrum.model.enums.TaskStatus;
 import com.sena.scrum.repository.*;
+import com.sena.scrum.service.ProjectAuthorizationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +17,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AiContextService {
 
+    private final ProjectAuthorizationService authorization;
     private final ProjectRepository projectRepository;
     private final ProjectMembershipRepository membershipRepository;
     private final SprintRepository sprintRepository;
@@ -26,8 +28,8 @@ public class AiContextService {
 
     @Transactional(readOnly = true)
     public List<Project> getAuthorizedProjects(User user) {
-        if (user == null) return List.of();
-        if ("ADMIN".equals(user.getGlobalRole()) || (user.getRole() != null && "ROLE_ADMINISTRADOR".equals(user.getRole().name()))) {
+        authorization.requireActor(user);
+        if (authorization.isAdmin(user)) {
             return projectRepository.findAll();
         }
         List<ProjectMembership> memberships = membershipRepository.findByUserId(user.getId());
@@ -39,8 +41,9 @@ public class AiContextService {
 
     @Transactional(readOnly = true)
     public String resolveEffectiveRoleLabel(User user, Long projectId) {
-        if (user == null) return "ANONYMOUS";
-        if ("ADMIN".equals(user.getGlobalRole()) || (user.getRole() != null && "ROLE_ADMINISTRADOR".equals(user.getRole().name()))) {
+        authorization.requireActor(user);
+        if (projectId != null) authorization.requireRead(projectId);
+        if (authorization.isAdmin(user)) {
             return "ADMIN";
         }
         if (projectId != null) {
@@ -49,14 +52,15 @@ public class AiContextService {
                 return m.get().getScrumRole().name();
             }
         }
-        return user.getRole() != null ? user.getRole().name().replace("ROLE_", "") : "DEVELOPER";
+        return "MEMBER";
     }
 
     @Transactional(readOnly = true)
     public boolean canAccessProject(User user, Long projectId) {
-        if (user == null || projectId == null) return false;
-        if ("ADMIN".equals(user.getGlobalRole()) || (user.getRole() != null && "ROLE_ADMINISTRADOR".equals(user.getRole().name()))) return true;
-        return membershipRepository.findByProjectIdAndUserId(projectId, user.getId()).isPresent();
+        authorization.requireActor(user);
+        if (projectId == null) return false;
+        return authorization.canRead(projectId);
+
     }
 
     @Transactional(readOnly = true)
@@ -66,6 +70,8 @@ public class AiContextService {
 
     @Transactional(readOnly = true)
     public String buildAuthorizedContext(User user, Long projectId, String currentScreen, boolean compact) {
+        authorization.requireActor(user);
+        if (projectId != null) authorization.requireRead(projectId);
         StringBuilder sb = new StringBuilder();
         List<Project> authorizedProjects = getAuthorizedProjects(user);
         String effectiveRole = resolveEffectiveRoleLabel(user, projectId);

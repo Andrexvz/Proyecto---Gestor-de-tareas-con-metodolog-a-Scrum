@@ -123,15 +123,24 @@ class AiModuleTests {
     @Test
     @DisplayName("AI 5. ConversationStore - Aislamiento estricto por usuario y chats temporales")
     void testConversationUserIsolation() {
-        AiConversationStore store = new AiConversationStore(new ObjectMapper());
+        var authorization = org.mockito.Mockito.mock(com.sena.scrum.service.ProjectAuthorizationService.class);
+        var conversations = org.mockito.Mockito.mock(com.sena.scrum.ai.repository.AiConversationRepository.class);
+        var messages = org.mockito.Mockito.mock(com.sena.scrum.ai.repository.AiMessageRepository.class);
+        var preferences = org.mockito.Mockito.mock(com.sena.scrum.ai.repository.AiUserPreferencesRepository.class);
+        org.mockito.Mockito.when(authorization.currentUser()).thenReturn(
+                com.sena.scrum.model.entity.User.builder().id(1001L).build());
+        AiConversationStore store = new AiConversationStore(new ObjectMapper(), conversations, messages, preferences, authorization);
         var conv = store.createConversation(1001L, 1L, "Chat Privado", AiMode.FAST, false);
-        assertTrue(store.getConversation(1001L, conv.getId()).isPresent());
-        assertTrue(store.getConversation(2002L, conv.getId()).isEmpty());
-        assertFalse(store.renameConversation(2002L, conv.getId(), "Hack"));
-        assertFalse(store.deleteConversation(2002L, conv.getId()));
-        assertTrue(store.deleteConversation(1001L, conv.getId()));
-
+        org.mockito.Mockito.verify(conversations).save(org.mockito.ArgumentMatchers.any());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> store.getConversation(2002L, conv.getId()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> store.renameConversation(2002L, conv.getId(), "Hack"));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> store.deleteConversation(2002L, conv.getId()));
+        org.mockito.Mockito.clearInvocations(conversations);
         var temp = store.createConversation(1001L, 1L, "Temporal", AiMode.FAST, true);
-        assertTrue(store.getConversation(1001L, temp.getId()).isEmpty());
+        org.mockito.Mockito.verifyNoInteractions(conversations);
+        assertTrue(temp.isTemporary());
     }
 }

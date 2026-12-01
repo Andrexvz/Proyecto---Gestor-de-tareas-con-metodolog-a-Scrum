@@ -63,8 +63,14 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
     }
 
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestHeader("Authorization") String authorization) {
+        authService.logout(authorization.substring(7));
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/forgot-password")
-    @Operation(summary = "Solicitar recuperación de contraseña (RF-16)", description = "Genera token criptográfico de 128-bit con validez de 15 minutos.")
+    @Operation(summary = "Solicitar recuperación de contraseña (RF-16)", description = "Respuesta genérica. Si SMTP está habilitado, envía un token de 256 bits válido durante 15 minutos por correo.")
     public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         return ResponseEntity.ok(authService.forgotPassword(request));
     }

@@ -27,6 +27,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ImpedimentService {
 
+    private final ProjectAuthorizationService authorization;
+
     private final ImpedimentRepository impedimentRepository;
     private final TaskRepository taskRepository;
     private final ProjectMembershipRepository membershipRepository;
@@ -34,6 +36,9 @@ public class ImpedimentService {
 
     @Transactional(readOnly = true)
     public List<ImpedimentResponse> getImpedimentsByTask(Long taskId) {
+        Task task = taskRepository.findById(Objects.requireNonNull(taskId))
+                .orElseThrow(() -> new ResourceNotFoundException("Tarea no encontrada"));
+        authorization.requireRead(task.getUserStory().getProject().getId());
         return impedimentRepository.findByTaskId(taskId).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
@@ -97,25 +102,13 @@ public class ImpedimentService {
     }
 
     private void validateCanReport(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isDevOrSm = membershipRepository.findByProjectIdAndUserId(projectId, user.getId())
-                .map(m -> m.getScrumRole() == ScrumRole.DEVELOPER || m.getScrumRole() == ScrumRole.SCRUM_MASTER)
-                .orElse(false);
-        if (!isDevOrSm) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Solo los roles Developer y Scrum Master del proyecto pueden registrar impedimentos (RF5 / HU #9)");
-        }
+        authorization.requireActor(user);
+        authorization.requireRoles(projectId, ScrumRole.DEVELOPER, ScrumRole.SCRUM_MASTER);
     }
 
     private void validateCanResolve(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isSm = membershipRepository.findByProjectIdAndUserId(projectId, user.getId())
-                .map(m -> m.getScrumRole() == ScrumRole.SCRUM_MASTER)
-                .orElse(false);
-        if (!isSm) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Solo el Scrum Master asignado al proyecto puede resolver impedimentos (RF6 / HU #9)");
-        }
+        authorization.requireActor(user);
+        authorization.requireRoles(projectId, ScrumRole.SCRUM_MASTER);
     }
 
     public ImpedimentResponse toResponse(Impediment imp) {

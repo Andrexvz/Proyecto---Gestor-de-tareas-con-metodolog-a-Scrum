@@ -23,3 +23,5 @@ backend/target/
 .project
 .classpath
 .settings/
+
+.p0-verification/

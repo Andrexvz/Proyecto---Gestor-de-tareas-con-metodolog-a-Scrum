@@ -10,7 +10,7 @@ async function loginAs(email: string) {
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'Password123!' }),
+    body: JSON.stringify({ email, password: process.env.TEST_PASSWORD || 'Password123!' }),
   });
   assert.equal(res.status, 200);
   const data = await res.json();

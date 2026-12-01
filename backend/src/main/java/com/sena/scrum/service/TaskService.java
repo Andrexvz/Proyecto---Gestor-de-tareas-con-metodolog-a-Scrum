@@ -9,6 +9,7 @@ import com.sena.scrum.model.entity.User;
 import com.sena.scrum.model.entity.UserStory;
 import com.sena.scrum.model.enums.ImpedimentStatus;
 import com.sena.scrum.model.enums.TaskStatus;
+import com.sena.scrum.model.enums.ScrumRole;
 import com.sena.scrum.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,7 +27,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TaskService {
 
+    private final ProjectAuthorizationService authorization;
+
     private final TaskRepository taskRepository;
+    private final SprintService sprintService;
     private final UserStoryService userStoryService;
     private final UserStoryRepository userStoryRepository;
     private final UserRepository userRepository;
@@ -36,6 +40,7 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getTasksBySprint(Long sprintId) {
+        sprintService.findEntityById(sprintId);
         return taskRepository.findBySprintId(sprintId).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
@@ -57,8 +62,9 @@ public class TaskService {
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getMyTasks(User user, String scope) {
+        authorization.requireActor(user);
         if ("all".equalsIgnoreCase(scope)) {
-            if ("ADMIN".equals(user.getGlobalRole())) {
+            if (authorization.isAdmin(authorization.currentUser())) {
                 return taskRepository.findAll().stream().map(this::mapToResponse).collect(Collectors.toList());
             }
             Set<Long> userProjectIds = membershipRepository.findByUserId(user.getId()).stream()
@@ -72,6 +78,7 @@ public class TaskService {
 
         // Default: scope === 'me'
         return taskRepository.findByAssignedToId(user.getId()).stream()
+                .filter(t -> authorization.canRead(t.getUserStory().getProject().getId()))
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -79,8 +86,10 @@ public class TaskService {
     @Transactional
     public TaskResponse createTask(TaskRequest request) {
         UserStory story = userStoryService.findEntityById(request.getUserStoryId());
+        authorization.requireRoles(story.getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.DEVELOPER);
         User assignedTo = null;
         if (request.getAssignedToId() != null) {
+            authorization.requireAssignee(story.getProject().getId(), request.getAssignedToId());
             assignedTo = userRepository.findById(Objects.requireNonNull(request.getAssignedToId()))
                     .orElseThrow(() -> new ResourceNotFoundException("Usuario asignado no encontrado con ID: " + request.getAssignedToId()));
         }
@@ -111,6 +120,7 @@ public class TaskService {
     @Transactional
     public TaskResponse updateTask(Long id, TaskRequest request) {
         Task task = findEntityById(id);
+        authorization.requireRoles(task.getUserStory().getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.DEVELOPER);
 
         if (request.getStatus() == TaskStatus.DONE && task.getStatus() != TaskStatus.DONE) {
             validateNoOpenImpediments(task.getId());
@@ -118,11 +128,13 @@ public class TaskService {
 
         if (request.getUserStoryId() != null && !request.getUserStoryId().equals(task.getUserStory().getId())) {
             UserStory newStory = userStoryService.findEntityById(request.getUserStoryId());
+            authorization.requireSameProject(task.getUserStory().getProject().getId(), newStory.getProject().getId());
             task.setUserStory(newStory);
         }
 
         if (request.isAssignedToIdSet()) {
             if (request.getAssignedToId() != null && request.getAssignedToId() > 0) {
+                authorization.requireAssignee(task.getUserStory().getProject().getId(), request.getAssignedToId());
                 User assignedTo = userRepository.findById(Objects.requireNonNull(request.getAssignedToId()))
                         .orElseThrow(() -> new ResourceNotFoundException("Usuario asignado no encontrado con ID: " + request.getAssignedToId()));
                 task.setAssignedTo(assignedTo);
@@ -149,6 +161,7 @@ public class TaskService {
     @Transactional
     public TaskResponse patchTask(Long id, Map<String, Object> updates) {
         Task task = findEntityById(id);
+        authorization.requireRoles(task.getUserStory().getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.DEVELOPER);
 
         if (updates == null || updates.isEmpty()) {
             return mapToResponse(task);
@@ -167,6 +180,7 @@ public class TaskService {
             Object rawAssignee = updates.get("assignedToId");
             if (rawAssignee != null && !String.valueOf(rawAssignee).isBlank() && !"-1".equals(String.valueOf(rawAssignee)) && !"0".equals(String.valueOf(rawAssignee))) {
                 Long assigneeId = Long.valueOf(String.valueOf(rawAssignee));
+                authorization.requireAssignee(task.getUserStory().getProject().getId(), assigneeId);
                 User assignedTo = userRepository.findById(assigneeId)
                         .orElseThrow(() -> new ResourceNotFoundException("Usuario asignado no encontrado con ID: " + assigneeId));
                 task.setAssignedTo(assignedTo);
@@ -193,7 +207,8 @@ public class TaskService {
             Long storyId = Long.valueOf(String.valueOf(updates.get("userStoryId")));
             if (!storyId.equals(task.getUserStory().getId())) {
                 UserStory newStory = userStoryService.findEntityById(storyId);
-                task.setUserStory(newStory);
+                authorization.requireSameProject(task.getUserStory().getProject().getId(), newStory.getProject().getId());
+            task.setUserStory(newStory);
             }
         }
 
@@ -205,6 +220,7 @@ public class TaskService {
     @Transactional
     public TaskResponse updateKanbanStatus(Long id, TaskStatus status) {
         Task task = findEntityById(id);
+        authorization.requireRoles(task.getUserStory().getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.DEVELOPER);
 
         if (status == TaskStatus.DONE && task.getStatus() != TaskStatus.DONE) {
             validateNoOpenImpediments(task.getId());
@@ -230,14 +246,17 @@ public class TaskService {
     @Transactional
     public void deleteTask(Long id) {
         Task task = findEntityById(id);
+        authorization.requireRoles(task.getUserStory().getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.DEVELOPER);
         Long storyId = task.getUserStory().getId();
         taskRepository.delete(Objects.requireNonNull(task));
         syncStoryCompletion(storyId);
     }
 
     public Task findEntityById(Long id) {
-        return taskRepository.findById(Objects.requireNonNull(id))
+        Task task = taskRepository.findById(Objects.requireNonNull(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Tarea no encontrada con ID: " + id));
+        authorization.requireRead(task.getUserStory().getProject().getId());
+        return task;
     }
 
     private void syncStoryCompletion(Long storyId) {

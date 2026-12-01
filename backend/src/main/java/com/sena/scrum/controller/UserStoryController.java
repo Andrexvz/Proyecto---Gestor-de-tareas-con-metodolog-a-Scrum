@@ -57,7 +57,7 @@ public class UserStoryController {
     }
 
     @PostMapping({"/api/v1/stories", "/api/v1/projects/{projectId}/stories"})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Crear Historia de Usuario", description = "Permitido para Product Owner y Administrador. Si sprintId es nulo, ingresa al Product Backlog.")
     public ResponseEntity<Map<String, Object>> createStory(
             @PathVariable(required = false) Long projectId,
@@ -79,7 +79,7 @@ public class UserStoryController {
     }
 
     @PostMapping({"/api/v1/stories/ai-generate", "/api/v1/ai/generate-story"})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER', 'SCRUM_MASTER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Generar Historia y Criterios Gherkin con IA", description = "Transforma una necesidad de negocio mediante el proveedor de IA configurado.")
     public ResponseEntity<?> generateWithAi(@Valid @RequestBody AiStoryGenerateRequest request, Authentication auth) {
         try {
@@ -91,7 +91,7 @@ public class UserStoryController {
     }
 
     @RequestMapping(value = "/api/v1/stories/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER', 'SCRUM_MASTER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Actualizar Historia de Usuario", description = "Modifica título, descripción, criterios, puntos o prioridad.")
     public ResponseEntity<Map<String, Object>> updateStory(
             @PathVariable Long id,
@@ -102,7 +102,7 @@ public class UserStoryController {
     }
 
     @PatchMapping({"/api/v1/stories/{id}/assign-sprint", "/api/v1/stories/{id}/sprint"})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER', 'SCRUM_MASTER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Asignar o desasignar historia a un Sprint", description = "Asigna una historia a un Sprint o envía sprintId=null para devolverla al Product Backlog.")
     public ResponseEntity<Map<String, Object>> assignStoryToSprint(
             @PathVariable Long id,
@@ -119,7 +119,7 @@ public class UserStoryController {
     }
 
     @DeleteMapping("/api/v1/stories/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Eliminar Historia de Usuario", description = "Elimina la historia y sus tareas hijas asociadas.")
     public ResponseEntity<Map<String, Object>> deleteStory(@PathVariable Long id) {
         userStoryService.deleteStory(id);

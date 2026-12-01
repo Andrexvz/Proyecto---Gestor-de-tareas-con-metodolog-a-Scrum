@@ -39,7 +39,7 @@ public class EpicController {
     }
 
     @PostMapping("/api/v1/projects/{projectId}/epics")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Crear nueva Épica", description = "Registra una Épica con nombre, descripción y color hexadecimal (#RRGGBB).")
     public ResponseEntity<Map<String, Object>> createEpic(
             @PathVariable Long projectId,
@@ -50,7 +50,7 @@ public class EpicController {
     }
 
     @RequestMapping(value = "/api/v1/epics/{id}", method = {RequestMethod.PUT, RequestMethod.PATCH})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Actualizar Épica", description = "Modifica los atributos visuales o descriptivos de una Épica.")
     public ResponseEntity<Map<String, Object>> updateEpic(
             @PathVariable Long id,
@@ -61,7 +61,7 @@ public class EpicController {
     }
 
     @DeleteMapping("/api/v1/epics/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Eliminar Épica", description = "Elimina la Épica desvinculando de forma segura sus historias asociadas sin borrarlas del Backlog.")
     public ResponseEntity<Void> deleteEpic(@PathVariable Long id) {
         epicService.deleteEpic(id);

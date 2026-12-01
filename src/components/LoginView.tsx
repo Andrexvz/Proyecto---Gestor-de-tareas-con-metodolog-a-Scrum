@@ -70,7 +70,6 @@ export function LoginView() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const [resetFeedback, setResetFeedback] = useState('');
-  const [demoResetToken, setDemoResetToken] = useState('');
 
   // Controlled evaluation profiles: only rendered on localhost/dev or explicit demo flag
   const isDemoEnvironment =
@@ -118,7 +117,7 @@ export function LoginView() {
     setResetLoading(true);
     setResetFeedback('');
     try {
-      const res = await apiFetch<{ message: string; demoToken?: string }>(
+      const res = await apiFetch<{ message: string }>(
         '/api/v1/auth/forgot-password',
         {
           method: 'POST',
@@ -127,10 +126,6 @@ export function LoginView() {
         }
       );
       setResetFeedback(res.message);
-      if (res.demoToken) {
-        setDemoResetToken(res.demoToken);
-        setResetToken(res.demoToken);
-      }
       setResetMode('confirm');
     } catch (err: any) {
       showToast(err?.message || 'Error al solicitar recuperación', 'error');
@@ -153,7 +148,6 @@ export function LoginView() {
       setResetEmail('');
       setResetToken('');
       setNewPassword('');
-      setDemoResetToken('');
     } catch (err: any) {
       showToast(err?.message || 'No se pudo restablecer la contraseña', 'error');
     } finally {
@@ -474,16 +468,6 @@ export function LoginView() {
                 </h2>
                 <p className="mt-1.5 text-[12px] text-mist leading-5">{resetFeedback}</p>
               </div>
-
-              {demoResetToken && (
-                <div className="p-3 rounded-cards bg-obsidian border border-iris-violet/30 text-[12px] text-signal-teal flex items-start gap-2 shadow-subtle">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-pulse-green" />
-                  <div>
-                    <span className="block font-medium text-bone">Token de entorno local:</span>
-                    <code className="font-mono text-[11px] text-signal-teal">{demoResetToken}</code>
-                  </div>
-                </div>
-              )}
 
               <div>
                 <label htmlFor="reset-token" className="block text-[12px] font-medium text-mist mb-1.5">

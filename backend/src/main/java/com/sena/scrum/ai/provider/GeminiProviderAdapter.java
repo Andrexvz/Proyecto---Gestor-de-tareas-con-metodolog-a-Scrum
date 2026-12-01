@@ -49,8 +49,8 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
     public AiProviderResponse generate(AiProviderRequest request) throws AiProviderException {
         ensureConfigured();
         String model = request.getModel() != null ? request.getModel() : resolveModel(false);
-        String url = String.format("%s/models/%s:generateContent?key=%s",
-                properties.getGeminiBaseUrl(), model, properties.getGeminiApiKey());
+        String url = String.format("%s/models/%s:generateContent",
+                properties.getGeminiBaseUrl(), model);
 
         long start = System.currentTimeMillis();
         try {
@@ -59,6 +59,7 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
                     .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(properties.getTimeoutSeconds()))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", properties.getGeminiApiKey())
                     .POST(HttpRequest.BodyPublishers.ofString(bodyJson, StandardCharsets.UTF_8))
                     .build();
 
@@ -83,7 +84,7 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
         } catch (AiProviderException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("[GeminiAdapter] Request failed: {}", e.getMessage());
+            log.warn("[GeminiAdapter] Request failed: {}", e.getClass().getSimpleName());
             throw new AiProviderException("Error al comunicarse con Google Gemini.", 503, "AI_PROVIDER_ERROR", e);
         }
     }
@@ -92,8 +93,8 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
     public void streamGenerate(AiProviderRequest request, Consumer<String> onDelta, Runnable onComplete) throws AiProviderException {
         ensureConfigured();
         String model = request.getModel() != null ? request.getModel() : resolveModel(false);
-        String url = String.format("%s/models/%s:streamGenerateContent?alt=sse&key=%s",
-                properties.getGeminiBaseUrl(), model, properties.getGeminiApiKey());
+        String url = String.format("%s/models/%s:streamGenerateContent?alt=sse",
+                properties.getGeminiBaseUrl(), model);
 
         try {
             String bodyJson = objectMapper.writeValueAsString(buildPayload(request));
@@ -101,6 +102,7 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
                     .uri(URI.create(url))
                     .timeout(Duration.ofSeconds(properties.getTimeoutSeconds()))
                     .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", properties.getGeminiApiKey())
                     .POST(HttpRequest.BodyPublishers.ofString(bodyJson, StandardCharsets.UTF_8))
                     .build();
 
@@ -128,7 +130,7 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
         } catch (AiProviderException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("[GeminiAdapter] Stream failed: {}", e.getMessage());
+            log.warn("[GeminiAdapter] Stream failed: {}", e.getClass().getSimpleName());
             throw new AiProviderException("Error de streaming con Google Gemini.", 503, "AI_STREAM_ERROR", e);
         }
     }
