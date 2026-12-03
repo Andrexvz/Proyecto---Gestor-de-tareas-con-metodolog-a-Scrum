@@ -217,6 +217,8 @@ public class SprintService {
                 throw new BusinessRuleException("Regla Scrum: Solo puede existir un único Sprint activo por proyecto a la vez.");
             }
             sprint.setStatus(SprintStatus.ACTIVE);
+            auditLogService.logEvent(authorization.currentUser(), "SPRINT_STARTED", "SPRINT",
+                    String.valueOf(sprint.getId()), "Inicio del Sprint");
             sprint.setClosedAt(null);
         } else if (newStatus == SprintStatus.COMPLETED || newStatus == SprintStatus.CLOSED) {
             sprint.setStatus(SprintStatus.CLOSED);
@@ -224,6 +226,14 @@ public class SprintService {
 
             // Regla Canónica Scrum: Historias no completadas regresan automáticamente al Product Backlog
             List<UserStory> sprintStories = userStoryRepository.findBySprintId(sprint.getId());
+            int planned = sprintStories.stream().mapToInt(st -> Objects.requireNonNullElse(st.getStoryPoints(), 0)).sum();
+            int delivered = sprintStories.stream().filter(st -> Boolean.TRUE.equals(st.getIsCompleted()))
+                    .mapToInt(st -> Objects.requireNonNullElse(st.getStoryPoints(), 0)).sum();
+            sprint.setPlannedPoints(planned);
+            sprint.setDeliveredPoints(delivered);
+            sprint.setVelocity(delivered);
+            auditLogService.logEvent(authorization.currentUser(), "SPRINT_CLOSED", "SPRINT",
+                    String.valueOf(sprint.getId()), "Cierre del Sprint. Puntos entregados: " + delivered);
             for (UserStory story : sprintStories) {
                 if (!Boolean.TRUE.equals(story.getIsCompleted())) {
                     story.setSprint(null);

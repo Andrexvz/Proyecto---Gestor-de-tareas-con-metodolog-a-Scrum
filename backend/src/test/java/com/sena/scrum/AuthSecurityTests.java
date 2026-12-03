@@ -37,7 +37,7 @@ class AuthSecurityTests {
         encoder = mock(PasswordEncoder.class);
         jwt = mock(JwtService.class);
         delivery = mock(PasswordResetDelivery.class);
-        service = new AuthService(users, tokens, encoder, jwt, mock(AuthenticationManager.class), delivery);
+        service = new AuthService(users, tokens, encoder, jwt, mock(AuthenticationManager.class), delivery, mock(com.sena.scrum.service.AuditLogService.class));
         user = User.builder().id(1L).email("user@example.test").fullName("Test User")
                 .role(Role.ROLE_USER).passwordHash("old-hash").build();
     }

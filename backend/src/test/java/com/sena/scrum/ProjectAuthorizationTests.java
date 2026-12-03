@@ -14,7 +14,6 @@ import org.springframework.security.authentication.InsufficientAuthenticationExc
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,14 +37,14 @@ class ProjectAuthorizationTests {
     private final NotificationRepository notifications = mock(NotificationRepository.class);
     private final ProjectAuthorizationService authorization = new ProjectAuthorizationService(users, memberships);
     private final ProjectService projectService = new ProjectService(authorization, projects, sprints, stories,
-            tasks, epics, memberships, impediments, comments);
+            tasks, epics, memberships, impediments, comments, logs);
     private final AuditLogService auditService = new AuditLogService(authorization, projects, sprints, stories,
             tasks, epics, impediments, comments, logs, memberships);
     private final SprintService sprintService = new SprintService(authorization, sprints, projectService,
             stories, memberships, auditService);
     private final UserStoryService storyService = new UserStoryService(authorization, stories,
             projectService, sprintService, epics);
-    private final TaskService taskService = new TaskService(authorization, tasks, sprintService,
+    private final TaskService taskService = new TaskService(authorization, tasks, mock(NotificationService.class), sprintService,
             storyService, stories, users, impediments, comments, memberships);
     private final EpicService epicService = new EpicService(authorization, epics, projects, stories);
     private final ProjectMembershipService membershipService = new ProjectMembershipService(authorization,
@@ -150,6 +149,7 @@ class ProjectAuthorizationTests {
 
     @Test void projectListsCannotBeExpandedWithAForgedActorRole() {
         when(projects.findAll()).thenReturn(List.of(own, foreign));
+        when(projects.findAllById(java.util.Set.of(1L))).thenReturn(List.of(own));
         ProjectMembership ownMembership = member(own, ScrumRole.SCRUM_MASTER);
         when(memberships.findByUserId(actor.getId())).thenReturn(List.of(ownMembership));
         User forged = User.builder().id(actor.getId()).globalRole("ADMIN").build();
@@ -241,5 +241,14 @@ class ProjectAuthorizationTests {
         assertEquals(List.of(1L), auditService.getAuditLogs(null, 100, actor).stream().map(AuditLogResponse::getId).toList());
         actor.setGlobalRole("ADMIN");
         assertEquals(4, auditService.getAuditLogs(null, 100, actor).size());
+    }
+    @Test void serializedRolesComeFromTheRequestedProjectNotAGlobalDefault() {
+        assertEquals("SCRUM_MASTER",taskService.getTaskById(1001L).getProject().get("myRole"));
+        member(own,ScrumRole.PRODUCT_OWNER);
+        assertEquals("PRODUCT_OWNER",projectService.getProjectWorkspace(1L,actor).getProject().getMyRole());
+        assertEquals("PRODUCT_OWNER",taskService.getTaskById(1001L).getProject().get("myRole"));
+        assertThrows(AccessDeniedException.class,()->authorization.roleForProject(2L));
+        actor.setGlobalRole("ADMIN");
+        assertEquals("ADMIN",taskService.getTaskById(2002L).getProject().get("myRole"));
     }
 }

@@ -17,6 +17,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,6 +33,7 @@ public class TaskService {
     private final ProjectAuthorizationService authorization;
 
     private final TaskRepository taskRepository;
+    private final NotificationService notificationService;
     private final SprintService sprintService;
     private final UserStoryService userStoryService;
     private final UserStoryRepository userStoryRepository;
@@ -41,17 +45,13 @@ public class TaskService {
     @Transactional(readOnly = true)
     public List<TaskResponse> getTasksBySprint(Long sprintId) {
         sprintService.findEntityById(sprintId);
-        return taskRepository.findBySprintId(sprintId).stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return mapTasksToResponses(taskRepository.findBySprintId(sprintId));
     }
 
     @Transactional(readOnly = true)
     public List<TaskResponse> getTasksByStory(Long storyId) {
         userStoryService.findEntityById(storyId);
-        return taskRepository.findByUserStoryId(storyId).stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return mapTasksToResponses(taskRepository.findByUserStoryId(storyId));
     }
 
     @Transactional(readOnly = true)
@@ -65,22 +65,22 @@ public class TaskService {
         authorization.requireActor(user);
         if ("all".equalsIgnoreCase(scope)) {
             if (authorization.isAdmin(authorization.currentUser())) {
-                return taskRepository.findAll().stream().map(this::mapToResponse).collect(Collectors.toList());
+                return mapTasksToResponses(taskRepository.findAll());
             }
             Set<Long> userProjectIds = membershipRepository.findByUserId(user.getId()).stream()
                     .map(m -> m.getProject().getId())
                     .collect(Collectors.toSet());
-            return taskRepository.findAll().stream()
-                    .filter(t -> userProjectIds.contains(t.getUserStory().getProject().getId()))
-                    .map(this::mapToResponse)
-                    .collect(Collectors.toList());
+            if (userProjectIds.isEmpty()) {
+                return Collections.emptyList();
+            }
+            return mapTasksToResponses(taskRepository.findByProjectIdIn(userProjectIds));
         }
 
         // Default: scope === 'me'
-        return taskRepository.findByAssignedToId(user.getId()).stream()
+        List<Task> assigned = taskRepository.findByAssignedToId(user.getId()).stream()
                 .filter(t -> authorization.canRead(t.getUserStory().getProject().getId()))
-                .map(this::mapToResponse)
                 .collect(Collectors.toList());
+        return mapTasksToResponses(assigned);
     }
 
     @Transactional
@@ -114,12 +114,14 @@ public class TaskService {
 
         Task saved = taskRepository.save(Objects.requireNonNull(task));
         syncStoryCompletion(story.getId());
+        notifyAssignment(saved, null);
         return mapToResponse(saved);
     }
 
     @Transactional
     public TaskResponse updateTask(Long id, TaskRequest request) {
         Task task = findEntityById(id);
+        Long previousAssignee = task.getAssignedTo() == null ? null : task.getAssignedTo().getId();
         authorization.requireRoles(task.getUserStory().getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.DEVELOPER);
 
         if (request.getStatus() == TaskStatus.DONE && task.getStatus() != TaskStatus.DONE) {
@@ -155,12 +157,14 @@ public class TaskService {
 
         Task updated = taskRepository.save(Objects.requireNonNull(task));
         syncStoryCompletion(task.getUserStory().getId());
+        notifyAssignment(updated, previousAssignee);
         return mapToResponse(updated);
     }
 
     @Transactional
     public TaskResponse patchTask(Long id, Map<String, Object> updates) {
         Task task = findEntityById(id);
+        Long previousAssignee = task.getAssignedTo() == null ? null : task.getAssignedTo().getId();
         authorization.requireRoles(task.getUserStory().getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.DEVELOPER);
 
         if (updates == null || updates.isEmpty()) {
@@ -214,6 +218,7 @@ public class TaskService {
 
         Task updated = taskRepository.save(Objects.requireNonNull(task));
         syncStoryCompletion(task.getUserStory().getId());
+        notifyAssignment(updated, previousAssignee);
         return mapToResponse(updated);
     }
 
@@ -275,14 +280,59 @@ public class TaskService {
         }
     }
 
+    private void notifyAssignment(Task task, Long previousAssignee) {
+        if (task.getAssignedTo() != null && !Objects.equals(previousAssignee, task.getAssignedTo().getId())) {
+            notificationService.createNotification(task.getAssignedTo(), "Se te asignó la tarea " + task.getCode());
+        }
+    }
+
+    private List<TaskResponse> mapTasksToResponses(List<Task> taskList) {
+        if (taskList == null || taskList.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> taskIds = taskList.stream().map(Task::getId).filter(Objects::nonNull).toList();
+        Set<Long> openImpedimentTaskIds = new HashSet<>();
+        Map<Long, Integer> commentCounts = new HashMap<>();
+        if (!taskIds.isEmpty()) {
+            for (Object[] row : impedimentRepository.countByTaskIdsAndStatus(taskIds, ImpedimentStatus.OPEN)) {
+                if (row[0] != null && ((Number) row[1]).longValue() > 0) {
+                    openImpedimentTaskIds.add(((Number) row[0]).longValue());
+                }
+            }
+            for (Object[] row : commentRepository.countByTaskIds(taskIds)) {
+                if (row[0] != null) {
+                    commentCounts.put(((Number) row[0]).longValue(), ((Number) row[1]).intValue());
+                }
+            }
+        }
+        Map<Long, String> roleCache = new HashMap<>();
+        return taskList.stream().map(task -> {
+            com.sena.scrum.model.entity.Project project = task.getUserStory() != null ? task.getUserStory().getProject() : null;
+            String myRole = project != null
+                    ? roleCache.computeIfAbsent(project.getId(), authorization::roleForProject)
+                    : null;
+            return mapToResponse(
+                    task,
+                    myRole,
+                    openImpedimentTaskIds.contains(task.getId()),
+                    commentCounts.getOrDefault(task.getId(), 0)
+            );
+        }).collect(Collectors.toList());
+    }
+
     private TaskResponse mapToResponse(Task task) {
+        com.sena.scrum.model.entity.Project project = task.getUserStory() != null ? task.getUserStory().getProject() : null;
+        String myRole = project != null ? authorization.roleForProject(project.getId()) : null;
+        boolean hasActiveImpediment = !impedimentRepository.findByTaskIdAndStatus(task.getId(), ImpedimentStatus.OPEN).isEmpty();
+        int commentsCount = commentRepository.findByTaskIdOrderByCreatedAtAsc(task.getId()).size();
+        return mapToResponse(task, myRole, hasActiveImpediment, commentsCount);
+    }
+
+    private TaskResponse mapToResponse(Task task, String myRole, boolean hasActiveImpediment, int commentsCount) {
         UserStory story = task.getUserStory();
         Sprint sprint = story != null ? story.getSprint() : null;
         com.sena.scrum.model.entity.Project project = story != null ? story.getProject() : null;
         User assignee = task.getAssignedTo();
-
-        boolean hasActiveImpediment = !impedimentRepository.findByTaskIdAndStatus(task.getId(), ImpedimentStatus.OPEN).isEmpty();
-        int commentsCount = commentRepository.findByTaskIdOrderByCreatedAtAsc(task.getId()).size();
 
         java.util.Map<String, Object> assigneeMap = assignee != null ? java.util.Map.of(
                 "id", assignee.getId(),
@@ -303,7 +353,7 @@ public class TaskService {
                 "id", project.getId(),
                 "code", project.getCode() != null ? project.getCode() : "",
                 "name", project.getName() != null ? project.getName() : "",
-                "myRole", "DEVELOPER"
+                "myRole", myRole
         ) : null;
 
         java.util.Map<String, Object> sprintMap = sprint != null ? java.util.Map.of(

@@ -170,6 +170,7 @@ export function StoryModal({
     e.preventDefault();
     const errs: { title?: string; points?: string } = {};
     if (!title.trim()) errs.title = 'El título de la historia es obligatorio';
+    if (!description.trim()) { showToast('La descripción de la historia es obligatoria', 'error'); return; }
     const parsedPoints = Number(storyPoints);
     if (!Number.isInteger(parsedPoints) || parsedPoints < 0) {
       errs.points = 'Debe ser un número entero mayor o igual a 0';

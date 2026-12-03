@@ -80,6 +80,7 @@ public class ProjectMembershipService {
                 .userId(m.getUser() != null ? m.getUser().getId() : null)
                 .userFullName(m.getUser() != null ? m.getUser().getFullName() : null)
                 .userEmail(m.getUser() != null ? m.getUser().getEmail() : null)
+                .userGlobalRole(m.getUser() != null ? m.getUser().getGlobalRole() : null)
                 .scrumRole(m.getScrumRole())
                 .createdAt(m.getCreatedAt())
                 .build();

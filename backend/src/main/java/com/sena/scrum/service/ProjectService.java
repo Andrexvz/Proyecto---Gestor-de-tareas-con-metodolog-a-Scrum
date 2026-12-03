@@ -29,6 +29,7 @@ public class ProjectService {
     private final ProjectMembershipRepository membershipRepository;
     private final ImpedimentRepository impedimentRepository;
     private final TaskCommentRepository commentRepository;
+    private final AuditLogRepository auditLogRepository;
 
     @Transactional(readOnly = true)
     public List<ProjectResponse> getAllProjects() {
@@ -45,11 +46,36 @@ public class ProjectService {
             Set<Long> userProjectIds = membershipRepository.findByUserId(user.getId()).stream()
                     .map(m -> m.getProject().getId())
                     .collect(Collectors.toSet());
-            list = projectRepository.findAll().stream()
+            if (userProjectIds.isEmpty()) {
+                return Collections.emptyList();
+            }
+            list = projectRepository.findAllById(userProjectIds).stream()
                     .filter(p -> userProjectIds.contains(p.getId()))
                     .collect(Collectors.toList());
         }
-        return list.stream().map(p -> mapToResponse(p, user)).collect(Collectors.toList());
+        if (list.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> projectIds = list.stream().map(Project::getId).toList();
+        Map<Long, List<Sprint>> sprintsByProject = sprintRepository.findByProjectIdIn(projectIds).stream()
+                .collect(Collectors.groupingBy(s -> s.getProject().getId()));
+        Map<Long, List<UserStory>> storiesByProject = userStoryRepository.findByProjectIdIn(projectIds).stream()
+                .collect(Collectors.groupingBy(s -> s.getProject().getId()));
+        Map<Long, List<Task>> tasksByProject = taskRepository.findByProjectIdIn(projectIds).stream()
+                .collect(Collectors.groupingBy(t -> t.getUserStory().getProject().getId()));
+        Map<Long, List<ProjectMembership>> membershipsByProject = membershipRepository.findByProjectIdIn(projectIds).stream()
+                .collect(Collectors.groupingBy(m -> m.getProject().getId()));
+
+        return list.stream()
+                .map(p -> mapToResponse(
+                        p,
+                        authorization.roleForProject(p.getId()),
+                        sprintsByProject.getOrDefault(p.getId(), Collections.emptyList()),
+                        storiesByProject.getOrDefault(p.getId(), Collections.emptyList()),
+                        tasksByProject.getOrDefault(p.getId(), Collections.emptyList()),
+                        membershipsByProject.getOrDefault(p.getId(), Collections.emptyList())
+                ))
+                .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
@@ -62,22 +88,49 @@ public class ProjectService {
     public ProjectWorkspaceResponse getProjectWorkspace(Long id, User user) {
         authorization.requireActor(user);
         Project project = findEntityById(id);
-        ProjectResponse projectResponse = mapToResponse(project, user);
+        String myRole = authorization.roleForProject(id);
 
         List<Sprint> sprints = sprintRepository.findByProjectId(id);
-        List<SprintResponse> sprintResponses = sprints.stream().map(this::mapSprintToResponse).collect(Collectors.toList());
-
         List<UserStory> stories = userStoryRepository.findByProjectId(id);
-        List<UserStoryResponse> storyResponses = stories.stream().map(this::mapStoryToResponse).collect(Collectors.toList());
-
-        List<Long> storyIds = stories.stream().map(UserStory::getId).toList();
-        List<Task> tasks = storyIds.isEmpty() ? Collections.emptyList() : taskRepository.findAll().stream()
-                .filter(t -> t.getUserStory() != null && storyIds.contains(t.getUserStory().getId()))
-                .collect(Collectors.toList());
-        List<TaskResponse> taskResponses = tasks.stream().map(this::mapTaskToResponse).collect(Collectors.toList());
-
+        List<Task> tasks = taskRepository.findByProjectId(id);
         List<Epic> epics = epicRepository.findByProjectId(id);
+        List<ProjectMembership> memberships = membershipRepository.findByProjectId(id);
+
+        ProjectResponse projectResponse = mapToResponse(project, myRole, sprints, stories, tasks, memberships);
+
+        Map<Long, Integer> storyCountBySprintId = new HashMap<>();
+        for (UserStory st : stories) {
+            if (st.getSprint() != null) {
+                storyCountBySprintId.merge(st.getSprint().getId(), 1, Integer::sum);
+            }
+        }
+        List<SprintResponse> sprintResponses = sprints.stream()
+                .map(sp -> mapSprintToResponse(sp, storyCountBySprintId.getOrDefault(sp.getId(), 0)))
+                .collect(Collectors.toList());
+
+        Map<Long, List<Task>> tasksByStoryId = tasks.stream()
+                .filter(t -> t.getUserStory() != null)
+                .collect(Collectors.groupingBy(t -> t.getUserStory().getId()));
+        List<UserStoryResponse> storyResponses = stories.stream()
+                .map(st -> mapStoryToResponse(st, tasksByStoryId.getOrDefault(st.getId(), Collections.emptyList())))
+                .collect(Collectors.toList());
+
+        List<Long> taskIds = tasks.stream().map(Task::getId).toList();
+        Set<Long> openImpedimentTaskIds = loadOpenImpedimentTaskIds(taskIds);
+        Map<Long, Integer> commentCounts = loadCommentCounts(taskIds);
+        List<TaskResponse> taskResponses = tasks.stream()
+                .map(t -> mapTaskToResponse(t, myRole, openImpedimentTaskIds.contains(t.getId()), commentCounts.getOrDefault(t.getId(), 0)))
+                .collect(Collectors.toList());
+
         List<EpicResponse> epicResponses = epics.stream().map(this::mapEpicToResponse).collect(Collectors.toList());
+
+        List<String> closedSprintIds = sprints.stream()
+                .filter(sp -> (sp.getStatus() == SprintStatus.CLOSED || sp.getStatus() == SprintStatus.COMPLETED) && sp.getClosedAt() != null)
+                .map(sp -> String.valueOf(sp.getId()))
+                .toList();
+        Set<String> closedAuditIds = closedSprintIds.isEmpty()
+                ? Collections.emptySet()
+                : auditLogRepository.findExistingEntityIds("SPRINT_CLOSED", "SPRINT", closedSprintIds);
 
         List<SprintMetricResponse> metrics = sprints.stream().map(sp -> {
             List<UserStory> spStories = stories.stream()
@@ -88,14 +141,17 @@ public class ProjectService {
                     .toList();
             int planned = spStories.stream().mapToInt(st -> st.getStoryPoints() != null ? st.getStoryPoints() : 0).sum();
             int compPoints = completed.stream().mapToInt(st -> st.getStoryPoints() != null ? st.getStoryPoints() : 0).sum();
-            return SprintMetricResponse.builder()
+            boolean closed = sp.getStatus() == SprintStatus.CLOSED || sp.getStatus() == SprintStatus.COMPLETED;
+            boolean snapshot = closed && sp.getClosedAt() != null
+                    && closedAuditIds.contains(String.valueOf(sp.getId()));
+            return SprintMetricResponse.builder().historicalSnapshot(snapshot).closedAt(sp.getClosedAt())
                     .sprintId(sp.getId())
                     .sprintName(sp.getName())
                     .status(sp.getStatus())
                     .startDate(sp.getStartDate())
                     .endDate(sp.getEndDate())
-                    .plannedPoints(planned)
-                    .completedPoints(compPoints)
+                    .plannedPoints(snapshot ? Objects.requireNonNullElse(sp.getPlannedPoints(), 0) : planned)
+                    .completedPoints(snapshot ? Objects.requireNonNullElse(sp.getDeliveredPoints(), 0) : compPoints)
                     .totalStories(spStories.size())
                     .completedStories(completed.size())
                     .build();
@@ -169,30 +225,48 @@ public class ProjectService {
     }
 
     public ProjectResponse mapToResponse(Project project, User user) {
-        String myRole = "ADMIN";
-        if (user != null && !"ADMIN".equals(user.getGlobalRole())) {
-            myRole = membershipRepository.findByProjectIdAndUserId(project.getId(), user.getId())
-                    .map(m -> m.getScrumRole().name())
-                    .orElse("DEVELOPER");
-        }
-        Sprint active = sprintRepository.findByProjectIdAndStatus(project.getId(), SprintStatus.ACTIVE).stream().findFirst().orElse(null);
+        String myRole = authorization.roleForProject(project.getId());
+        List<Sprint> sprints = sprintRepository.findByProjectId(project.getId());
         List<UserStory> pStories = userStoryRepository.findByProjectId(project.getId());
+        List<Task> projectTasks = taskRepository.findByProjectId(project.getId());
+        List<ProjectMembership> memberships = membershipRepository.findByProjectId(project.getId());
+        return mapToResponse(project, myRole, sprints, pStories, projectTasks, memberships);
+    }
+
+    private ProjectResponse mapToResponse(
+            Project project,
+            String myRole,
+            List<Sprint> sprints,
+            List<UserStory> pStories,
+            List<Task> projectTasks,
+            List<ProjectMembership> memberships
+    ) {
+        Sprint active = sprints.stream().filter(s -> s.getStatus() == SprintStatus.ACTIVE).findFirst().orElse(null);
         int totalStories = pStories.size();
         int completedStories = (int) pStories.stream().filter(s -> Boolean.TRUE.equals(s.getIsCompleted())).count();
         int totalPoints = pStories.stream().mapToInt(s -> s.getStoryPoints() != null ? s.getStoryPoints() : 0).sum();
         int completedPoints = pStories.stream().filter(s -> Boolean.TRUE.equals(s.getIsCompleted())).mapToInt(s -> s.getStoryPoints() != null ? s.getStoryPoints() : 0).sum();
 
-        List<ProjectMembershipResponse> members = membershipRepository.findByProjectId(project.getId()).stream()
+        Map<String, Long> taskCounts = new LinkedHashMap<>();
+        for (TaskStatus status : TaskStatus.values()) {
+            taskCounts.put(status.name(), projectTasks.stream().filter(t -> t.getStatus() == status).count());
+        }
+        List<ProjectMembershipResponse> members = memberships.stream()
                 .map(pm -> ProjectMembershipResponse.builder()
                         .id(pm.getId())
                         .projectId(project.getId())
                         .userId(pm.getUser().getId())
                         .userFullName(pm.getUser().getFullName())
                         .userEmail(pm.getUser().getEmail())
+                        .userGlobalRole(pm.getUser().getGlobalRole())
                         .scrumRole(pm.getScrumRole())
                         .createdAt(pm.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
+
+        int activeSprintStories = active == null ? 0 : (int) pStories.stream()
+                .filter(st -> st.getSprint() != null && Objects.equals(st.getSprint().getId(), active.getId()))
+                .count();
 
         return ProjectResponse.builder()
                 .id(project.getId())
@@ -200,18 +274,19 @@ public class ProjectService {
                 .name(project.getName())
                 .description(project.getDescription())
                 .createdAt(project.getCreatedAt())
-                .totalSprints(sprintRepository.findByProjectId(project.getId()).size())
+                .totalSprints(sprints.size())
                 .totalStories(totalStories)
                 .myRole(myRole)
-                .activeSprint(active != null ? mapSprintToResponse(active) : null)
+                .activeSprint(active != null ? mapSprintToResponse(active, activeSprintStories) : null)
                 .completedStories(completedStories)
                 .totalPoints(totalPoints)
                 .completedPoints(completedPoints)
+                .taskCounts(taskCounts)
                 .members(members)
                 .build();
     }
 
-    private SprintResponse mapSprintToResponse(Sprint sprint) {
+    private SprintResponse mapSprintToResponse(Sprint sprint, int totalStories) {
         return SprintResponse.builder()
                 .id(sprint.getId())
                 .projectId(sprint.getProject().getId())
@@ -223,13 +298,13 @@ public class ProjectService {
                 .status(sprint.getStatus())
                 .closedAt(sprint.getClosedAt())
                 .createdAt(sprint.getCreatedAt())
-                .totalStories(sprint.getUserStories() != null ? sprint.getUserStories().size() : 0)
+                .totalStories(totalStories)
                 .build();
     }
 
-    private UserStoryResponse mapStoryToResponse(UserStory s) {
-        int totalTasks = s.getTasks() != null ? s.getTasks().size() : 0;
-        int completedTasks = s.getTasks() != null ? (int) s.getTasks().stream().filter(t -> t.getStatus() == TaskStatus.DONE).count() : 0;
+    private UserStoryResponse mapStoryToResponse(UserStory s, List<Task> storyTasks) {
+        int totalTasks = storyTasks.size();
+        int completedTasks = (int) storyTasks.stream().filter(t -> t.getStatus() == TaskStatus.DONE).count();
         return UserStoryResponse.builder()
                 .id(s.getId())
                 .projectId(s.getProject().getId())
@@ -264,14 +339,37 @@ public class ProjectService {
                 .build();
     }
 
-    private TaskResponse mapTaskToResponse(Task task) {
+    private Set<Long> loadOpenImpedimentTaskIds(List<Long> taskIds) {
+        if (taskIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<Long> result = new HashSet<>();
+        for (Object[] row : impedimentRepository.countByTaskIdsAndStatus(taskIds, ImpedimentStatus.OPEN)) {
+            if (row[0] != null && ((Number) row[1]).longValue() > 0) {
+                result.add(((Number) row[0]).longValue());
+            }
+        }
+        return result;
+    }
+
+    private Map<Long, Integer> loadCommentCounts(List<Long> taskIds) {
+        if (taskIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Integer> result = new HashMap<>();
+        for (Object[] row : commentRepository.countByTaskIds(taskIds)) {
+            if (row[0] != null) {
+                result.put(((Number) row[0]).longValue(), ((Number) row[1]).intValue());
+            }
+        }
+        return result;
+    }
+
+    private TaskResponse mapTaskToResponse(Task task, String myRole, boolean hasActive, int commentsCount) {
         UserStory story = task.getUserStory();
         Sprint sprint = story != null ? story.getSprint() : null;
         Project project = story != null ? story.getProject() : null;
         User assignee = task.getAssignedTo();
-
-        boolean hasActive = !impedimentRepository.findByTaskIdAndStatus(task.getId(), ImpedimentStatus.OPEN).isEmpty();
-        int commentsCount = commentRepository.findByTaskIdOrderByCreatedAtAsc(task.getId()).size();
 
         Map<String, Object> assigneeMap = assignee != null ? Map.of(
                 "id", assignee.getId(),
@@ -292,7 +390,7 @@ public class ProjectService {
                 "id", project.getId(),
                 "code", project.getCode() != null ? project.getCode() : "",
                 "name", project.getName() != null ? project.getName() : "",
-                "myRole", "DEVELOPER"
+                "myRole", myRole
         ) : null;
 
         Map<String, Object> sprintMap = sprint != null ? Map.of(

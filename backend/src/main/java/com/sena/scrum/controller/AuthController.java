@@ -31,6 +31,7 @@ public class AuthController {
                 "email", auth.getEmail(),
                 "fullName", auth.getFullName(),
                 "role", auth.getRole(),
+                "globalRole", auth.getGlobalRole(),
                 "title", auth.getTitle() != null ? auth.getTitle() : ""
         );
         return ResponseEntity.ok(Map.of(

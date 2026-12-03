@@ -51,7 +51,10 @@ public class AuditLogService {
 
         List<AuditLog> logs;
         if (action != null && !action.isBlank()) {
-            logs = auditLogRepository.findByActionOrderByTimestampDesc(action.trim(), pageRequest);
+            String requested = action.trim();
+            logs = ("TASK_COMMENT_CREATED".equals(requested) || "TASK_COMMENT_ADDED".equals(requested))
+                    ? auditLogRepository.findByActionInOrderByTimestampDesc(List.of("TASK_COMMENT_CREATED", "TASK_COMMENT_ADDED"), pageRequest)
+                    : auditLogRepository.findByActionOrderByTimestampDesc(requested, pageRequest);
         } else {
             logs = auditLogRepository.findAllByOrderByTimestampDesc(pageRequest);
         }

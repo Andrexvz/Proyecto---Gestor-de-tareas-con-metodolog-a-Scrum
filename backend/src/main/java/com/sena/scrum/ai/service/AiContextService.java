@@ -136,9 +136,16 @@ public class AiContextService {
             return sb.toString();
         }
 
-        long openImpediments = tasks.stream()
-                .mapToLong(t -> impedimentRepository.findByTaskIdAndStatus(t.getId(), ImpedimentStatus.OPEN).size())
-                .sum();
+        List<Long> taskIds = tasks.stream().map(Task::getId).filter(Objects::nonNull).toList();
+        Map<Long, Long> openImpedimentsByTask = new HashMap<>();
+        if (!taskIds.isEmpty()) {
+            for (Object[] row : impedimentRepository.countByTaskIdsAndStatus(taskIds, ImpedimentStatus.OPEN)) {
+                if (row[0] != null) {
+                    openImpedimentsByTask.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+                }
+            }
+        }
+        long openImpediments = openImpedimentsByTask.values().stream().mapToLong(Long::longValue).sum();
         sb.append("- Impedimentos abiertos: ").append(openImpediments).append("\n\n");
 
         if (!epics.isEmpty()) {
@@ -158,7 +165,7 @@ public class AiContextService {
 
         sb.append("\nMUESTRA DE TAREAS (máximo 12):\n");
         tasks.stream().limit(12).forEach(t -> {
-            long openImp = impedimentRepository.findByTaskIdAndStatus(t.getId(), ImpedimentStatus.OPEN).size();
+            long openImp = openImpedimentsByTask.getOrDefault(t.getId(), 0L);
             sb.append(String.format("- [%s | ID:%d | %s | Asignado:%s%s] %s\n",
                     safe(t.getCode()), t.getId(), t.getStatus(),
                     t.getAssignedTo() != null ? safe(t.getAssignedTo().getFullName()) : "Sin asignar",

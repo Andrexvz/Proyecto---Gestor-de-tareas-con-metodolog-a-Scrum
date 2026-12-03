@@ -16,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -91,16 +92,40 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
 
     @Override
     public void streamGenerate(AiProviderRequest request, Consumer<String> onDelta, Runnable onComplete) throws AiProviderException {
+        streamGenerate(request, onDelta, onComplete, () -> false, null);
+    }
+
+    @Override
+    public void streamGenerate(
+            AiProviderRequest request,
+            Consumer<String> onDelta,
+            Runnable onComplete,
+            BooleanSupplier isCancelled
+    ) throws AiProviderException {
+        streamGenerate(request, onDelta, onComplete, isCancelled, null);
+    }
+
+    @Override
+    public void streamGenerate(
+            AiProviderRequest request,
+            Consumer<String> onDelta,
+            Runnable onComplete,
+            BooleanSupplier isCancelled,
+            Consumer<StreamMetrics> onMetrics
+    ) throws AiProviderException {
         ensureConfigured();
         String model = request.getModel() != null ? request.getModel() : resolveModel(false);
         String url = String.format("%s/models/%s:streamGenerateContent?alt=sse",
                 properties.getGeminiBaseUrl(), model);
+        int timeoutSec = (request.getMaxTokens() > 0 && request.getMaxTokens() <= 900)
+                ? Math.max(15, properties.getFastTimeoutSeconds())
+                : Math.max(30, properties.getTimeoutSeconds());
 
         try {
             String bodyJson = objectMapper.writeValueAsString(buildPayload(request));
             HttpRequest httpRequest = HttpRequest.newBuilder()
                     .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(properties.getTimeoutSeconds()))
+                    .timeout(Duration.ofSeconds(timeoutSec))
                     .header("Content-Type", "application/json")
                     .header("x-goog-api-key", properties.getGeminiApiKey())
                     .POST(HttpRequest.BodyPublishers.ofString(bodyJson, StandardCharsets.UTF_8))
@@ -115,6 +140,10 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (Thread.currentThread().isInterrupted() || (isCancelled != null && isCancelled.getAsBoolean())) {
+                        log.debug("[GeminiAdapter] Stream cancelled by client");
+                        break;
+                    }
                     if (line.startsWith("data:")) {
                         String json = line.substring(5).trim();
                         if (json.isEmpty() || "[DONE]".equals(json)) continue;
@@ -126,10 +155,16 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
                     }
                 }
             }
-            onComplete.run();
+            if (isCancelled == null || !isCancelled.getAsBoolean()) {
+                onComplete.run();
+            }
         } catch (AiProviderException e) {
             throw e;
         } catch (Exception e) {
+            if (isCancelled != null && isCancelled.getAsBoolean()) {
+                log.debug("[GeminiAdapter] Stream aborted cleanly");
+                return;
+            }
             log.warn("[GeminiAdapter] Stream failed: {}", e.getClass().getSimpleName());
             throw new AiProviderException("Error de streaming con Google Gemini.", 503, "AI_STREAM_ERROR", e);
         }

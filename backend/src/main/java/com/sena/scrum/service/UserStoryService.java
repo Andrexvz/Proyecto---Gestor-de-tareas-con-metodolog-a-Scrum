@@ -114,6 +114,10 @@ public class UserStoryService {
             story.setSprint(sprint);
         }
 
+        if (request.isEpicIdSet() && request.getEpicId() == null) story.setEpic(null);
+        if (request.getStoryPoints() != null && request.getStoryPoints() < 0) throw new com.sena.scrum.exception.BusinessRuleException("Los puntos no pueden ser negativos");
+        if (request.getDescription() != null && request.getDescription().isBlank()) throw new com.sena.scrum.exception.BusinessRuleException("La descripción es requerida");
+        if (request.getTitle() != null && request.getTitle().isBlank()) throw new com.sena.scrum.exception.BusinessRuleException("El título es requerido");
         if (request.getEpicId() != null) {
             com.sena.scrum.model.entity.Epic epic = epicRepository.findById(Objects.requireNonNull(request.getEpicId()))
                     .orElseThrow(() -> new ResourceNotFoundException("Epica no encontrada"));

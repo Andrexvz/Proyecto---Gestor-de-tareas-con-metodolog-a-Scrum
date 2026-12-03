@@ -13,10 +13,8 @@ import com.sena.scrum.repository.ImpedimentRepository;
 import com.sena.scrum.repository.ProjectMembershipRepository;
 import com.sena.scrum.repository.TaskRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.List;

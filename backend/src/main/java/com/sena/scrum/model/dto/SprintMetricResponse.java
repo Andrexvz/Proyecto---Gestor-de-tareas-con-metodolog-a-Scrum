@@ -16,6 +16,8 @@ public class SprintMetricResponse {
     private SprintStatus status;
     private LocalDate startDate;
     private LocalDate endDate;
+    private boolean historicalSnapshot;
+    private java.time.OffsetDateTime closedAt;
     private int plannedPoints;
     private int completedPoints;
     private int totalStories;

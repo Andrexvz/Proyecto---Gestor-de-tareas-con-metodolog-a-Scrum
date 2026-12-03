@@ -49,6 +49,7 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
       case 'IMPEDIMENT_REPORTED':
       case 'IMPEDIMENT_RESOLVED':
         return 'default';
+      case 'TASK_COMMENT_CREATED':
       case 'TASK_COMMENT_ADDED':
         return 'purple';
       default:
@@ -72,6 +73,7 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
         return 'Impedimento Reportado';
       case 'IMPEDIMENT_RESOLVED':
         return 'Impedimento Resuelto';
+      case 'TASK_COMMENT_CREATED':
       case 'TASK_COMMENT_ADDED':
         return 'Comentario de Tarea';
       default:
@@ -105,7 +107,7 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
               <option value="SPRINT_CLOSED">Cierre de Sprint</option>
               <option value="IMPEDIMENT_REPORTED">Impedimentos reportados</option>
               <option value="IMPEDIMENT_RESOLVED">Impedimentos resueltos</option>
-              <option value="TASK_COMMENT_ADDED">Comentarios técnicos</option>
+              <option value="TASK_COMMENT_CREATED">Comentarios técnicos</option>
             </select>
           </div>
 

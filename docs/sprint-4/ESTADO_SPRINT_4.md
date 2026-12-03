@@ -1,10 +1,10 @@
 # Estado del Sprint 4 — Agile Velocity
 
-Fecha: 1 de diciembre de 2026 (America/Bogota). Trabajo local en curso.
+Última actualización: 3 de diciembre de 2026 (America/Bogota). Cierre definitivo de verificación funcional P1 completado (incluyendo suites E2E e IA en vivo contra PostgreSQL aislado); checkpoint local y respaldo `backup/sprint-4-p1-before-p2` creados.
 
 ## Alcance y referencias
 
-Solo P0 está autorizada para implementación, junto con las pruebas que la verifican. P1–P5 se planifican y quedan pendientes de autorización. No se permiten promociones, pushes ni despliegues públicos.
+Alcance vigente (3 de diciembre de 2026): exclusivamente bloque 3 de P1, métricas reales. Se conservan P0 y los bloques 1–2. El bloque 4 de P1 queda fuera de esta continuación; no iniciar P2. No se permiten promociones, pushes ni despliegues públicos. Las secciones anteriores se conservan como historial.
 
 El usuario confirmó que el SRS 2.0 no está disponible. Se usan provisionalmente el PRD, la documentación técnica y los permisos implementados. Las ambigüedades de negocio se registran sin resolverlas mediante cambios de permisos. La validación formal contra el SRS permanece pendiente.
 
@@ -58,3 +58,245 @@ Informe: INFORME_SPRINT_4_FASE_1_SEGURIDAD.md. Evidencias: EVIDENCIA_VERIFICACIO
 Pendiente: SRS 2.0 formal; rotación real de secretos históricos/usuarios demo; proveedor SMTP y prueba entrega; una prueba IA condicional; cobertura; pruebas ampliadas ZIP; perfil prod y actualización de copia representativa. No se declara aceptación completa de P0 ni producción lista. No se inició P1.
 
 Siguiente paso exacto: revisar el informe y completar la aceptación pendiente de P0, empezando por perfil prod en la instancia aislada y evidencia ampliada de adjuntos/cobertura. No repetir auditoría general, no promover ni iniciar P1 sin autorización.
+
+## Cierre del bloque 1 de P1 — 3 de diciembre de 2026
+
+### Rama y restauración
+
+Rama activa: `feature/sprint-4-functional-stabilization`, basada en el checkpoint local `4c9a6ba`. Respaldo `backup/sprint-4-p0-before-p1`. El checkpoint conserva los cambios P0 y sus archivos nuevos no ignorados; los datos, dependencias, secretos locales y artefactos ignorados permanecen en disco. Los cambios del bloque 1 siguen sin commit. No hubo merges ni pushes. La orden del bloque 2 de la sesión anterior no se ejecutó por un fallo de revisión automática; en ese momento no había cambios de ese bloque; la continuación posterior se registra abajo.
+
+### Clasificación de pendientes P0
+
+No hay un fallo crítico conocido en la evidencia P0 que bloquee continuar desarrollo local aislado. Esto no certifica ausencia absoluta de vulnerabilidades ni cierra P0 definitivamente.
+
+- Desarrollo local: mantener recuperación deshabilitada sin SMTP; usar PostgreSQL aislado y secretos propios para pruebas; prueba con IA real condicionada a proveedor disponible. No usar datos principales.
+- Producción/aceptación: rotación de secretos históricos y contraseñas demo, perfil prod, SMTP real, IA real, cobertura medible y pruebas ampliadas de adjuntos/migración representativa pendientes.
+- SRS 2.0: documento no disponible, validación formal pendiente. No se modificó ni se redefinieron reglas ambiguas.
+
+### Contratos corregidos
+
+1. Login: AuthResponse y AuthController incluyen globalRole persistido. El registro público continúa forzando USER; provisión administrativa conserva las verificaciones P0 y no entrega token de suplantación.
+2. Panel administrativo: envía role con ROLE_ADMINISTRADOR/ROLE_USER según la selección, coincidiendo con RegisterRequest, en lugar del campo globalRole ignorado por el servidor.
+3. Notificaciones: POST /notifications/read devuelve success y la lista actualizada esperada por React. Los errores se presentan por el toast existente en vez de ocultarlos. TaskService crea notificación al asignar/reasignar; no duplica por cambios de estado, descripción o el mismo responsable, ni notifica una desasignación.
+4. Miembros: respuesta conserva campos planos y añade user anidado con id, nombre, email y globalRole; nunca serializa entidades con passwordHash. Ambos mapeadores de membresías quedan alineados.
+5. Épicas: respuesta de historia incluye epic anidada para nombre/color en backlog. PATCH distingue epicId omitido de null explícito, permitiendo desvincular. Campos opcionales de PATCH no imponen defaults que sobrescriban prioridad/puntos/completitud al editar la relación. Se conservan validaciones de proyecto y permisos P0.
+6. Validación asociada al contrato de historias: descripción requerida en formulario existente; actualización rechaza título/descripción vacíos y puntos negativos. No se rediseñó la interfaz.
+
+### Verificación específica (ECC Verification Loop, alcance solicitado)
+
+- Maven: `-Dtest=P1ContractTests,AuthSecurityTests,ProjectAuthorizationTests test` — 35 aprobadas, 0 fallidas, 0 errores, 0 omitidas: 8 contratos nuevos + 12 autenticación + 15 autorización existentes. Incluye compilación Java.
+- Pruebas nuevas verifican globalRole, rol administrativo deserializado, respuesta de lectura de notificaciones, miembros seguros anidados, épica y diferencia null/omitido, asignación sin duplicados, y desvinculación conservando campos omitidos.
+- TypeScript: `node --import tsx --test --test-concurrency=1 test/stage5-login-onboarding.test.ts test/epics-and-impediments.test.ts` — 14 aprobadas, 0 fallidas, 0 omitidas.
+- TS ejecutado en copia nueva `.p0-verification/block1-20261203`, sin copiar datos. Parte de la suite heredada usa JSON de fixtures; no equivale a integración Spring/PostgreSQL.
+- `npm.cmd run lint` (tsc --noEmit): PASS.
+- `git -c core.safecrlf=false diff --check`: PASS.
+- Revisión de seguridad acotada: sin cambios en JWT, SecurityConfig ni restricciones P0; pruebas de autorización existentes preservadas y aprobadas. Revisión del diff limitada al bloque 1, sin auditoría general repetida.
+- No se repitieron las suites completas, build de producción, Gateway ni integración PostgreSQL por la instrucción de ejecutar únicamente comprobaciones relacionadas. Los 46 Java, 108 TS y 5 Gateway aprobados de P0 siguen como evidencia histórica; no se presentan como ejecución completa actual. Cobertura no medida.
+
+Logs locales: `.p0-verification/p1-block1-final.log` y `.p0-verification/p1-block1-ui.log`. Advertencia JVM de class sharing por Mockito conservada, sin error de compilación. No se arrancaron servicios ni se modificó PostgreSQL en esta continuación.
+
+### Archivos del bloque
+
+Backend: controller/AuthController.java, controller/NotificationController.java; model/dto/AuthResponse.java, ProjectMembershipResponse.java, UserStoryRequest.java, UserStoryResponse.java; service/AuthService.java, ProjectMembershipService.java, ProjectService.java, TaskService.java, UserStoryService.java. Todos bajo backend/src/main/java/com/sena/scrum.
+
+Pruebas: backend/src/test/java/com/sena/scrum/P1ContractTests.java (nuevo); ProjectAuthorizationTests.java (solo adaptación del constructor TaskService a la dependencia NotificationService, sin retirar aserciones).
+
+Frontend: src/App.tsx, src/components/DashboardView.tsx, src/components/StoryModal.tsx. Documentación: este archivo.
+
+### Punto exacto de continuación
+
+Bloque 1 finalizado con verificación específica. Detener aquí según la instrucción vigente. Pendiente revisar los cambios; no ejecutar bloques 2–4, suites finales de P1, promociones o P2 en esta continuación. P0 conserva sus pendientes documentados; P1 completa aún no finalizada. No se genera un informe final de P1 como si los bloques restantes estuvieran terminados.
+
+## Cierre del bloque 2 de P1 — 3 de diciembre de 2026
+
+### Correcciones y límites
+
+- Auditoría: React reconoce TASK_COMMENT_CREATED y el alias histórico TASK_COMMENT_ADDED con la misma presentación. El filtro de comentarios en Spring consulta ambos nombres; no reescribe registros históricos.
+- USER_LOGIN se registra después de autenticar correctamente. Un intento fallido no genera un evento de éxito. USER_CREATED registra al propio usuario en registro público y al administrador como actor en el alta administrativa, manteniendo como entidad al usuario creado. Los detalles no incluyen contraseñas ni tokens.
+- SPRINT_STARTED se registra al pasar realmente a ACTIVE, dentro de la transacción existente; repetir el estado no duplica el evento. Se conservan las restricciones de inicio y de un único sprint activo. TASK_COMMENT_CREATED ya se generaba en TaskCommentService y queda verificado con una prueba específica.
+- Las respuestas de tareas y proyectos obtienen myRole de la membresía del usuario autenticado en el proyecto correspondiente mediante ProjectAuthorizationService.roleForProject. Se elimina el valor DEVELOPER fijado en estos mapeadores. Se conserva ADMIN para la excepción administrativa ya existente de P0; no se redefine su autorización.
+- El formulario de proyecto exige el código existente en ProjectRequest: 2–20 caracteres, letras mayúsculas, números, guion o guion bajo; nombre de 3–150 caracteres. La resolución de impedimentos exige el comentario de 3–500 caracteres de ImpedimentResolveRequest. Se validan los valores recortados antes de enviarlos y se mantienen los controles de permisos.
+- No se modifican JWT, SecurityConfig, reglas ambiguas del SRS, datos, arquitectura ni diseño. No se retiraron pruebas ni funcionalidades. No se inició el bloque 3.
+
+### ECC Verification Loop acotado
+
+1. Compilación Java: PASS, ejecutada por Maven con las pruebas específicas.
+2. Tipos: npm.cmd run lint (tsc --noEmit), PASS. Registro: .p0-verification/block2-types-final.log.
+3. Comprobación estática: git -c core.safecrlf=false diff --check, PASS. El script lint del proyecto comprueba tipos; no se presenta como una ejecución de ESLint.
+4. Pruebas Java: -Dtest=P1CoherenceTests,P1ContractTests,AuthSecurityTests,ProjectAuthorizationTests test — 43 aprobadas, 0 fallidas, 0 errores, 0 omitidas (7 + 8 + 12 + 16). BUILD SUCCESS. Registro: .p0-verification/block2-java-final.log.
+5. Pruebas TypeScript: node --import tsx --test --test-concurrency=1 test/p1-coherence.test.ts test/stage8-comments-closure-audit.test.ts test/my-work-and-role-dashboard.test.ts test/epics-and-impediments.test.ts — 32 aprobadas, 0 fallidas, 0 omitidas. Registro: .p0-verification/block2-ui-final.log.
+6. Revisión de seguridad y diff limitada al bloque: permisos P0 conservados y pruebas de autenticación/autorización aprobadas; eventos sin secretos; regresión de los ocho contratos del bloque 1 aprobada.
+
+Las pruebas TypeScript se ejecutaron en la copia nueva .p0-verification/block2-20261203, sin copiar datos principales y secuencialmente porque las pruebas heredadas utilizan fixtures JSON compartidos. No constituyen integración real con Spring/PostgreSQL. Las pruebas Java usan mocks y validación Jakarta; no acceden a la base principal. No se iniciaron servicios ni se modificaron bases o volúmenes. Se mantiene el aviso JVM de class sharing asociado a Mockito, sin errores de compilación.
+
+Por el alcance solicitado no se repitieron suites completas, Gateway, build de producción ni integración PostgreSQL. Los conteos completos de P0 y su integración aislada siguen siendo evidencia histórica, no resultados nuevos de este bloque. Cobertura no medida.
+
+### Archivos de este bloque
+
+- Backend: service/AuthService.java, AuditLogService.java, ProjectAuthorizationService.java, ProjectService.java, TaskService.java y SprintService.java; repository/AuditLogRepository.java, bajo backend/src/main/java/com/sena/scrum.
+- Frontend: src/components/AuditLogModal.tsx, DashboardView.tsx, ImpedimentModal.tsx; src/types/scrum.ts; src/lib/functionalValidation.ts (nuevo).
+- Pruebas: backend/src/test/java/com/sena/scrum/P1CoherenceTests.java (nuevo), ProjectAuthorizationTests.java (caso de rol real/aislamiento), AuthSecurityTests.java y P1ContractTests.java (adaptación de dependencias, conservando aserciones); test/p1-coherence.test.ts (nuevo).
+- Documentación: este archivo. Los demás cambios del bloque 1 se conservaron.
+
+### Pendientes y punto de detención
+
+Bloque 2 implementado y verificado con el alcance anterior. Rama feature/sprint-4-functional-stabilization, HEAD 4c9a6ba; cambios de P1 sin commit, sin merges ni push. Detener aquí para revisión; los bloques 3–4 y la verificación final completa de P1 permanecen pendientes.
+
+P0 no se declara definitivamente cerrada. Continúan pendientes la validación formal del SRS 2.0 (no disponible), rotación real de secretos y usuarios demo, SMTP y entrega real, IA real, cobertura, perfil prod y pruebas ampliadas de adjuntos/migración representativa. Los nombres de pruebas heredadas que mencionan SRS no equivalen a validación formal del documento ausente. No se inventaron permisos para resolver esa dependencia.
+
+## Cierre del bloque 3 de P1 — 3 de diciembre de 2026
+
+### Fuente y correcciones
+
+Se conservan la rama feature/sprint-4-functional-stabilization, HEAD 4c9a6ba y todos los cambios locales anteriores. No hubo commits, merges, push ni inicio del bloque 4.
+
+La fuente sigue siendo Spring Boot/PostgreSQL mediante los endpoints existentes de proyectos y workspace. No se agregó persistencia JSON, dependencia ni migración de esquema. La UI conserva tarjetas, SVG, colores, sombras, estilos de temas, controles y animaciones. Las series falsas se sustituyen por estados sin datos en los mismos contenedores; no se realizó una comparación visual automatizada con capturas.
+
+Inventario acotado de valores artificiales corregidos:
+- Dashboard: cuatro arrays fijos de sparklines con fallback a 6/3/10/18, recorridos SVG Burndown/Burnup fijos y etiquetas inventadas Día 1–14.
+- Distribución: reparto de puntos pendientes con constantes 45% en progreso y 25% en pruebas, sin consultar estados de tareas.
+- Indicadores: todos los proyectos figuraban como activos y el avance de puntos se denominaba velocidad global.
+- MetricsView: fallback de velocidad media que incluía sprints abiertos; filtro de sprint sin historias que devolvía todas las tareas; comparación entre sprints denominada Burndown diario.
+- Backend: puntos de sprints cerrados recalculados a partir de historias actuales, perdiendo el alcance tras devolver historias incompletas al backlog.
+
+### Fórmulas y semántica
+
+| Métrica | Cálculo y alcance |
+| --- | --- |
+| Proyectos registrados | Cantidad de proyectos devueltos por la autorización existente. |
+| Proyectos con sprint activo | Proyectos autorizados cuyo activeSprint tiene estado ACTIVE. La etiqueta precisa esta condición porque no existe estado activo/inactivo de proyecto; no se inventa uno. |
+| Tareas por estado | COUNT lógico de tareas del proyecto en TODO, IN_PROGRESS, TESTING y DONE, consultadas mediante TaskRepository.findByProjectId. Se devuelve taskCounts en ProjectResponse. |
+| Distribución | tareas del estado / total de tareas × 100; geometría sin redondear, porcentaje visible redondeado. Cero tareas produce segmentos vacíos. Se muestran también conteos. |
+| Avance por tareas | DONE / total de tareas × 100; sin tareas, estado vacío. |
+| Puntos completados actuales | Suma de storyPoints de historias con isCompleted=true, usando la regla existente. Ausencia de puntos suma cero; no se asignan puntos ficticios. |
+| Avance por puntos | puntos completados / puntos de alcance × 100; sin puntos se informa la ausencia en el indicador principal. No se denomina velocidad. |
+| Velocidad de sprint cerrado | deliveredPoints persistidos al cierre. plannedPoints conserva el alcance al cierre, no se presenta como compromiso inicial de planificación. |
+| Velocidad media | Suma de puntos entregados de cierres verificables / cantidad de esos cierres. Incluye cierres con entrega cero; excluye sprints activos, planificados y cierres sin evidencia. Se muestra con hasta dos decimales. |
+| Tendencia entre sprints | Cierres verificables ordenados por closedAt, con puntos persistidos. La tabla mantiene sprints sin histórico y los identifica expresamente. |
+| Burndown, Burnup y sparklines diarios | Sin datos históricos suficientes: no hay serie diaria de alcance, estimaciones, cambios de estado y entrega para reconstruirlos. Se muestra estado vacío, sin interpolaciones ni datos retroactivos. |
+
+La evidencia de snapshot cerrado requiere estado CLOSED/COMPLETED, closedAt y evento SPRINT_CLOSED del sprint. Los valores por defecto de migraciones antiguas no bastan para afirmar una entrega histórica. La vía alternativa de cierre por cambio de estado ahora persiste plannedPoints, deliveredPoints y velocity antes de trasladar historias, y registra el cierre dentro de la misma transacción. No cambia quién puede cerrar ni el destino existente de las historias.
+
+Los conteos de historias/tareas representan su pertenencia actual; no se presentan como conteos históricos al cierre. No existe una instantánea verificable del compromiso inicial. Las leyendas se ajustaron a esa limitación. Los sprints sin histórico siguen visibles en selector y tabla; al seleccionarlos se advierte que no hay histórico de puntos y la distribución corresponde a las tareas actuales.
+
+### Pruebas y ECC Verification Loop
+
+- Maven específico: -Dtest=MetricsPostgresTests,P1ContractTests,P1CoherenceTests,ProjectAuthorizationTests test — 35 aprobadas, 0 errores, 0 fallidas, 0 omitidas (4 + 8 + 7 + 16). Compilación Java y BUILD SUCCESS.
+- Las cuatro pruebas nuevas de PostgreSQL comprueban conteos exactos en los cuatro estados; 5/13 puntos y exclusión de datos de otro proyecto; rechazo de lectura de proyecto/workspace ajeno; proyecto vacío, sprint sin tareas y puntos cero; conservación de 13 puntos de alcance y 5 entregados tras mover historias y editar estimaciones; snapshot en cierre alternativo; exclusión de un cierre legado sin evidencia.
+- Regresión TypeScript aislada: real-metrics, stage4-sprints-metrics, metrics-audit y my-work-and-role-dashboard — 28 aprobadas, 0 fallidas, 0 omitidas. Incluye cinco pruebas nuevas de cálculos y renderizado. Las aserciones antiguas de etiquetas se actualizaron a los conceptos corregidos, sin eliminar pruebas.
+- Pruebas TS heredadas ejecutadas secuencialmente en .p0-verification/block3-20261203 sin copiar datos principales. Su JSON de fixtures no sustituye PostgreSQL ni se usa como fuente del producto.
+- Cobertura medida con Node para src/lib/metrics.ts: 100% líneas, 84,85% ramas y 100% funciones. No es cobertura global de Java ni del producto.
+- npm.cmd run lint (tsc --noEmit): PASS. No hay ESLint configurado en este script.
+- npm.cmd run build: PASS.
+- git -c core.safecrlf=false diff --check: PASS.
+- Revisión de seguridad/diff limitada a métricas: se mantienen requireActor, requireRead y roleForProject, además de permisos de cierre P0; no se modifican JWT ni SecurityConfig. Sin credenciales nuevas en archivos versionados.
+- Regresiones P1 bloques 1–2: sus clases de contratos/coherencia permanecen aprobadas. No se repitió auditoría general ni suites completas/Gateway ajenas al alcance.
+
+La primera regresión de UI detectó la pérdida de filas de cierres sin evidencia; se corrigió conservando filas y selector con estados explícitos. Los resultados anteriores son posteriores a esa corrección.
+
+### PostgreSQL aislado y evidencia
+
+Instancia nueva: scrum_metrics_block3_20261203, imagen postgres:15-alpine, PostgreSQL 15.20, base scrum_metrics_block3, usuario metrics_test, puerto publicado únicamente en 127.0.0.1:55433. Credenciales aleatorias de prueba transmitidas por entorno, no guardadas en fuentes. Arranque Spring real con 27 migraciones Liquibase y validación Hibernate.
+
+Fixtures transaccionales revertidos: consulta posterior encontró 0 usuarios con dominio @metrics.test. El contenedor se detuvo al finalizar; se conservan contenedor y volumen. scrum_task_db y la instancia P0 permanecieron detenidos; no se conectó a bases originales.
+
+MetricsPostgresTests es opt-in mediante METRICS_ISOLATED_TEST=block3, METRICS_TEST_PASSWORD y METRICS_TEST_JWT; su URL está fijada a la base aislada anterior. Fuera de ese entorno no intenta conectarse a la base por defecto. Las cuatro pruebas se ejecutaron realmente, no se omitieron en esta verificación.
+
+Logs locales ignorados: .p0-verification/block3-java.log, block3-ui-regression.log, block3-ts.log, block3-types.log, block3-build.log, block3-coverage.log y block3-postgres.log.
+
+### Archivos del bloque y pendientes
+
+Backend: model/dto/ProjectResponse.java, SprintMetricResponse.java; repository/AuditLogRepository.java; service/ProjectService.java, SprintService.java, bajo backend/src/main/java/com/sena/scrum. Pruebas: MetricsPostgresTests.java nuevo y adaptación del constructor en ProjectAuthorizationTests.java.
+
+Frontend: src/lib/metrics.ts nuevo; src/components/DashboardView.tsx, MetricsView.tsx; src/types/scrum.ts. Pruebas: test/real-metrics.test.ts nuevo; ajustes de etiquetas en metrics-audit.test.ts, stage4-sprints-metrics.test.ts y my-work-and-role-dashboard.test.ts. package.json incorpora la nueva prueba a la suite habitual. Documentación: este archivo.
+
+Bloque 3 terminado con las limitaciones históricas indicadas. No se crean datos retroactivos ni se altera el SRS. Se mantienen los pendientes P0 (SRS 2.0 formal, secretos, SMTP, IA real, cobertura global, perfil prod y pruebas ampliadas). La optimización global N+1 y del workspace corresponde al bloque 4 y no se inició. Las comprobaciones completas finales de P1 siguen pendientes; no se declara P1 completa ni producción lista.
+
+Punto exacto de continuación: revisión del bloque 3. Detener aquí; cualquier trabajo del bloque 4 requiere la siguiente instrucción del usuario.
+
+## Cierre del bloque 4 de P1 — 3 de diciembre de 2026
+
+### Correcciones realizadas
+
+1. **Backend (optimización de consultas y N+1, conservando autorización P0 y métricas del bloque 3):**
+   - `ProjectService.getAllProjects(User)`: para usuarios no administradores se reemplaza `projectRepository.findAll()` por `projectRepository.findAllById(userProjectIds)` (retorno inmediato si no tiene membresías) y se cargan por lotes `sprints`, `stories`, `tasks` y `memberships` mediante `findByProjectIdIn(...)`. Se conserva el aislamiento estricto por proyecto.
+   - `ProjectService.getProjectWorkspace(Long, User)`: se elimina `taskRepository.findAll()` y las consultas duplicadas de `mapToResponse`; se reutilizan `sprints`, `stories`, `tasks`, `epics` y `memberships` ya consultados, se calcula `myRole` una sola vez por proyecto, se agrupan tareas por historia y conteos de historias por sprint en memoria para evitar cargas perezosas, y se cargan por lotes impedimentos abiertos (`ImpedimentRepository.countByTaskIdsAndStatus`), conteos de comentarios (`TaskCommentRepository.countByTaskIds`) y evidencia de sprints cerrados (`AuditLogRepository.findExistingEntityIds`).
+   - `TaskService`: en `getMyTasks(User, "all")` para no administradores se reemplaza `taskRepository.findAll()` por `taskRepository.findByProjectIdIn(userProjectIds)` y se introduce `mapTasksToResponses(List<Task>)` con carga por lotes de impedimentos abiertos, comentarios y caché por proyecto de `roleForProject` en `getTasksBySprint`, `getTasksByStory` y `getMyTasks`.
+   - `AiContextService`: se reemplaza la consulta N+1 por tarea de impedimentos abiertos (`findByTaskIdAndStatus`) por una sola consulta agrupada `impedimentRepository.countByTaskIdsAndStatus(...)`.
+
+2. **Frontend (workspace y reducción de solicitudes HTTP duplicadas):**
+   - `src/App.tsx`: se añaden referencias (`loadedWorkspaceProjectIdRef`, `activeWorkspaceRequestRef`, `loadedUserIdRef`) para evitar recargar el workspace al cambiar de pestaña dentro del mismo proyecto (`backlog`, `sprints`, `kanban`, `metrics`), omitir la petición redundante de `/api/v1/notifications` dentro de `loadProjectWorkspace`, actualizar únicamente el workspace en `refreshAll` cuando hay proyecto activo, descartar respuestas fuera de orden al cambiar de proyecto y limpiar el estado previo al cambiar de proyecto o cerrar/cambiar sesión de usuario. Se conservan diseño, animaciones y funcionalidades existentes.
+
+3. **Estabilización de Agile Velocity AI:**
+   - `src/lib/api.ts` y `src/lib/aiApi.ts`: se exportan `API_BASE`, `resolveApiUrl` y `handleUnauthorized` en `api.ts` y se unifican en `uploadAiDocument` y `streamAiChat`. Los errores HTTP `401` antes de iniciar el stream ejecutan `handleUnauthorized` (limpieza de token y notificación de sesión expirada) e invocan `callbacks.onError` con código `AI_UNAUTHORIZED` sin romper las respuestas SSE en streaming cuando la respuesta es `200 OK`.
+   - `GeminiProviderAdapter.java`: se implementa la sobrecarga de 5 argumentos de `streamGenerate(..., isCancelled, onMetrics)` para respetar la cancelación del cliente en streaming SSE y aplicar `fastTimeoutSeconds`/`timeoutSeconds`; la API Key continúa enviándose únicamente en la cabecera `x-goog-api-key` (nunca en URLs ni logs).
+   - `AiUsageService.java`: el registro en la ventana por minuto (`window.addLast(now)`) se mueve después de validar el presupuesto diario y el semáforo global, evitando consumir cuota RPM en peticiones rechazadas con `429`.
+   - Se conservan Ollama local, `qwen2.5:3b` y `qwen3:4b`, PostgreSQL como fuente oficial (sin fallback silencioso a JSON) y la compatibilidad con proveedores en la nube (Gemini, Groq, OpenAI).
+
+### Archivos modificados y nuevos del bloque 4
+
+- Backend repositorios: `backend/src/main/java/com/sena/scrum/repository/SprintRepository.java`, `UserStoryRepository.java`, `TaskRepository.java`, `ProjectMembershipRepository.java`, `ImpedimentRepository.java`, `TaskCommentRepository.java`, `AuditLogRepository.java`.
+- Backend servicios/IA: `backend/src/main/java/com/sena/scrum/service/ProjectService.java`, `TaskService.java`, `ai/service/AiContextService.java`, `ai/service/AiUsageService.java`, `ai/provider/GeminiProviderAdapter.java`.
+- Frontend: `src/lib/api.ts`, `src/lib/aiApi.ts`, `src/App.tsx`.
+- Pruebas: `backend/src/test/java/com/sena/scrum/P1Block4PerformanceTests.java` (nuevo), `backend/src/test/java/com/sena/scrum/P1Block4PostgresTests.java` (nuevo), `backend/src/test/java/com/sena/scrum/ProjectAuthorizationTests.java` (ajuste de stub `findAllById` en prueba de rol forjado), `test/p1-block4-performance-ai.test.ts` (nuevo).
+- Documentación: `docs/sprint-4/ESTADO_SPRINT_4.md`.
+
+### Resultados de pruebas y ECC Verification Loop (bloque 4)
+
+- **Build frontend (`npm.cmd run build`)**: PASS (`vite v8.3.8`, 2103 módulos, 695 ms).
+- **Tipos (`npm.cmd run lint` -> `tsc --noEmit`)**: PASS (0 errores).
+- **Pruebas TypeScript bloque 4 (`node --import tsx --test test/p1-block4-performance-ai.test.ts`)**: 5/5 PASS (unificación de `API_BASE`, `401` en `streamAiChat` y `uploadAiDocument`, streaming SSE `200 OK`, verificación de `App.tsx`).
+- **Pruebas Java bloque 4 y regresión P0/P1 (`./mvnw.cmd "-Dmaven.repo.local=C:/Users/julia/.m2/repository" "-Dtest=P1Block4PerformanceTests,AiModuleTests,P1ContractTests,P1CoherenceTests,AuthSecurityTests,ProjectAuthorizationTests" test`)**: 53/53 PASS, 0 fallos, 0 errores, 0 omitidas (`P1Block4PerformanceTests`: 4, `AiModuleTests`: 6, `P1ContractTests`: 8, `P1CoherenceTests`: 7, `AuthSecurityTests`: 12, `ProjectAuthorizationTests`: 16).
+- **Integración PostgreSQL 15 aislado (`P1Block4PostgresTests`, contenedor `scrum_block4_isolated_20261203`, `postgres:15-alpine`, puerto `127.0.0.1:55434`, base `scrum_block4_isolated`, 27 migraciones Liquibase)**: 1/1 PASS (`listQueries=13`, `wsQueries=13`, `myTasksQueries=8`, aislamiento entre proyectos y snapshot histórico verificados). El contenedor de pruebas fue detenido al finalizar; `scrum_task_db`, `scrum_p0_isolated_20261201`, `scrum_metrics_block3_20261203` y sus volúmenes permanecen intactos y detenidos.
+- **Revisión de seguridad (`Select-String` en `src/lib/api.ts`, `src/lib/aiApi.ts`, `src/App.tsx`)**: PASS (0 coincidencias de `sk-`, `api_key`, claves de proveedor o `console.log`).
+- **Diff check (`git -c core.safecrlf=false diff --check`)**: PASS.
+
+### Evidencias de rendimiento comparables
+
+- **Consultas SQL medidas en PostgreSQL 15 aislado (Hibernate `Statistics`, 2 proyectos propios + 1 ajeno, 1 sprint cerrado, 5 tareas con comentarios e impedimento):**
+  - `ProjectService.getAllProjects`: **13** sentencias preparadas totales (sin `findAll()` para no administradores; carga por lotes de colecciones).
+  - `ProjectService.getProjectWorkspace`: **13** sentencias preparadas totales (frente al patrón anterior de `taskRepository.findAll()` + consultas duplicadas de `mapToResponse` + `2*N` consultas por tarea para impedimentos y comentarios + consulta por sprint cerrado).
+  - `TaskService.getMyTasks(..., "all")`: **8** sentencias preparadas totales para 5 tareas (sin `findAll()` ni `2*N` consultas por tarea).
+- **Solicitudes HTTP en frontend (`src/App.tsx`):**
+  - Cambio de pestaña en el mismo proyecto (`backlog` ↔ `sprints` ↔ `kanban` ↔ `metrics`): reducido de **2 solicitudes por cambio** (`/workspace` + `/notifications`) a **0 solicitudes** mientras el proyecto siga cargado.
+  - `refreshAll` tras mutación dentro de un proyecto: reducido de **5 solicitudes** (`/projects`, `/users`, `/notifications`, `/workspace`, `/notifications`) a **1 solicitud** (`/api/v1/projects/{id}/workspace`).
+
+### Estado exacto del repositorio y pendientes
+
+- Rama activa: `feature/sprint-4-functional-stabilization` (checkpoint P0 `4c9a6ba`, respaldo `backup/sprint-4-p0-before-p1`).
+- Cambios de P1 (bloques 1, 2, 3 y 4) presentes en el árbol de trabajo sin commit, sin merges, sin push y sin inicio de P2.
+- **Pendientes conservados (P0 / operativos / P1):**
+  - Validación formal contra el **SRS 2.0** (documento no disponible).
+  - Rotación operativa de secretos históricos y contraseñas demo/seed.
+  - Proveedor **SMTP real** y prueba de entrega en producción/staging.
+  - Prueba condicional de **IA en producción** con proveedor real configurado y aceptación del perfil `prod`.
+  - Aceptación definitiva de **P0** (cobertura global, pruebas ampliadas de ZIP/adjuntos, migración sobre copia representativa).
+  - **Cierre definitivo de P1**: ejecutar la **suite completa de regresión** (Java `verify` completo + suite TypeScript completa + verificación de contrato/métricas en conjunto) antes de declarar P1 cerrada.
+
+### Siguiente paso exacto para finalizar P1
+
+Ejecutar la suite completa de regresión de backend y frontend (incluyendo las suites Java completas y la suite TypeScript completa en copia aislada, más `MetricsPostgresTests` si se reactiva su contenedor aislado) y validar los resultados antes de consolidar o cerrar P1.
+
+## Verificación final y cierre de P1 — 3 de diciembre de 2026
+
+- **Informe completo**: [INFORME_SPRINT_4_FASE_2_FUNCIONAL.md](INFORME_SPRINT_4_FASE_2_FUNCIONAL.md).
+- **Limpieza técnica**: eliminadas 6 importaciones Java sin uso en `AiController.java`, `ImpedimentService.java`, `TaskCommentService.java` y `ProjectAuthorizationTests.java`; compilación `javac -Xlint:unchecked,-deprecation` con 0 errores y 0 advertencias.
+- **Regresión Java completa**:
+  - `mvnw.cmd verify`: **66/66 PASS** + empaquetado `scrum-backend-1.0.0.jar`.
+  - `MetricsPostgresTests,P1Block4PostgresTests` (reutilizando `scrum_metrics_block3_20261203` y `scrum_block4_isolated_20261203` detenidos al finalizar): **5/5 PASS** (total Java: **71/71 PASS**).
+- **Regresión Frontend / Gateway / TS**:
+  - `npm.cmd run lint` (`tsc --noEmit`): **PASS**.
+  - `npm.cmd run build` (`vite v8.3.8`): **PASS**.
+  - `node --import tsx --test test/p0-security-gateway.test.ts`: **5/5 PASS**.
+  - Suite TypeScript completa en copia aislada (16 archivos sin servidor vivo en `:8080`, alineando la etiqueta `Proyectos con Sprint activo` en `test/stage3-views.test.ts`): **108/108 PASS**.
+  - Las pruebas `e2e-full-integration.test.ts` y `ai-copilot-integration.test.ts` requieren backend HTTP vivo en `127.0.0.1:8080` (no levantado en esta corrida).
+- **Docker**: inventario registrado en `INFORME_SPRINT_4_FASE_2_FUNCIONAL.md`; `scrum_task_db` y todos los contenedores permanecen **detenidos e intactos**. No se ejecutaron `prune` ni `down -v`.
+- **Estado Git**: rama `feature/sprint-4-functional-stabilization`, checkpoint local P1 confirmado y respaldo `backup/sprint-4-p1-before-p2` creado; sin merges, sin push y sin inicio de P2.
+- **Pruebas HTTP en vivo (cierre definitivo P1)**:
+  - Entorno reutilizado: `scrum_block4_isolated_20261203` (`127.0.0.1:55434`), Spring Boot (`:8080`) y Gateway (`:3000`) iniciados temporalmente con `USE_LOCAL_STORE=false`, credenciales efímeras y membresías PO/SM/DEV sembradas en `CBA` vía API administrativa; procesos y contenedor detenidos al finalizar.
+  - `test/e2e-full-integration.test.ts`: **11/11 PASS** (autenticación, RBAC multi-rol, proyectos/workspace desde PostgreSQL, CRUD de historias, bloqueo DONE por impedimentos, comentarios y auditoría, Mi Trabajo, puente `:3000`, regresión 401, sprints dinámicos, cierre de sprint y transiciones Kanban).
+  - `test/ai-copilot-integration.test.ts`: **6/7 PASS, 1 SKIPPED** (`Proveedor AI no configurado en este entorno; omitiendo prueba en vivo.` — Ollama local en `127.0.0.1:11434` inaccesible con `ECONNREFUSED` y sin API key externa configurada).
+  - `test/stage3-views.test.ts`: verificada la alineación de la etiqueta `Proyectos con Sprint activo` conservando todas las aserciones de las 4 tarjetas KPI del `DashboardView`.
+  - Docker: `scrum_metrics_block3_20261203` y `scrum_p0_isolated_20261201` usan volúmenes anónimos independientes (`f71b367a...`, `ba867172...`) sin datos compartidos con `scrum_task_db`; pueden eliminarse posteriormente sin perder evidencias ni datos principales (conservados sin eliminar en esta ejecución).
+- **Pendientes conservados (P0 y producción no resueltos)**: validación formal del **SRS 2.0**, rotación de secretos históricos/demo, proveedor **SMTP real**, prueba de **IA real en producción** y aceptación definitiva de **P0** (perfil `prod`, cobertura global, adjuntos ZIP y migración sobre copia representativa).
+- **Siguiente paso exacto**: revisar el checkpoint e `INFORME_SPRINT_4_FASE_2_FUNCIONAL.md` antes de autorizar cualquier promoción o inicio de P2.

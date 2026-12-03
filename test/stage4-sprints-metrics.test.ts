@@ -203,7 +203,7 @@ test('Gestión de Sprints y Métricas (Etapa 4) - Suite Automatizada', async (t)
     assert.ok(html.includes('Points Entregados'), 'Debe incluir KPI de points entregados');
     assert.ok(html.includes('Velocidad Media'), 'Debe incluir KPI de velocidad media');
     assert.ok(html.includes('Cumplimiento Puntos'), 'Debe incluir KPI de tasa de cumplimiento');
-    assert.ok(html.includes('Velocidad por Sprint'), 'Debe incluir gráfico de velocidad');
+    assert.ok(html.includes('Puntos por Sprint'), 'Debe incluir gráfico de alcance y entrega');
     assert.ok(html.includes('Distribución de Tareas Técnicas'), 'Debe incluir gráfico de distribución');
     assert.ok(html.includes('Historial Consolidado de Sprints'), 'Debe incluir la tabla de historial');
     assert.ok(html.includes('Sprint 1 - Autenticación y Core'), 'Debe listar la fila del Sprint 1');

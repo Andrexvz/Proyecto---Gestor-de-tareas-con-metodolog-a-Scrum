@@ -19,5 +19,6 @@ public class AuthResponse {
     private String email;
     private String fullName;
     private Role role;
+    private String globalRole;
     private String title;
 }

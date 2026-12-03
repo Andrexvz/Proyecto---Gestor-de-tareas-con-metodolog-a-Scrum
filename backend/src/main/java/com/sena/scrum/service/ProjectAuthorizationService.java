@@ -64,6 +64,14 @@ public class ProjectAuthorizationService {
         }
     }
 
+    public String roleForProject(Long projectId) {
+        User user = currentUser();
+        if (isAdmin(user)) return "ADMIN";
+        return membershipRepository.findByProjectIdAndUserId(projectId, user.getId())
+                .map(member -> member.getScrumRole().name())
+                .orElseThrow(() -> new AccessDeniedException("No tienes acceso a este proyecto"));
+    }
+
     public boolean canRead(Long projectId) {
         User user = currentUser();
         return projectId != null && (isAdmin(user)

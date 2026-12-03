@@ -38,20 +38,25 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final PasswordResetDelivery resetDelivery;
+    private final AuditLogService auditLogService;
     private final SecureRandom secureRandom = new SecureRandom();
 
+    @Transactional
     public AuthResponse login(LoginRequest request) {
         String email = normalizeEmail(request.getEmail());
         authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(email, request.getPassword()));
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new org.springframework.security.authentication.BadCredentialsException("Credenciales inválidas"));
-        return response(user, jwtService.generateToken(user));
+        String token = jwtService.generateToken(user);
+        auditLogService.logEvent(user, "USER_LOGIN", "USER", String.valueOf(user.getId()), "Inicio de sesión exitoso");
+        return response(user, token);
     }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         // Public registration never trusts a role supplied by a caller.
         User user = createUser(request, Role.ROLE_USER);
+        auditLogService.logEvent(user, "USER_CREATED", "USER", String.valueOf(user.getId()), "Registro público de usuario");
         return response(user, jwtService.generateToken(user));
     }
 
@@ -63,6 +68,9 @@ public class AuthService {
             throw new AccessDeniedException("Se requiere un administrador");
         }
         User user = createUser(request, request.getRole() == null ? Role.ROLE_USER : request.getRole());
+        User actor = authentication.getPrincipal() instanceof User principal ? principal
+                : userRepository.findByEmail(authentication.getName()).orElseThrow(() -> new AccessDeniedException("Administrador no encontrado"));
+        auditLogService.logEvent(actor, "USER_CREATED", "USER", String.valueOf(user.getId()), "Alta administrativa de usuario");
         // Administrative provisioning must not issue a session impersonating the created user.
         return response(user, null);
     }
@@ -80,7 +88,7 @@ public class AuthService {
 
     private AuthResponse response(User user, String token) {
         return AuthResponse.builder().token(token).type("Bearer").id(user.getId()).email(user.getEmail())
-                .fullName(user.getFullName()).role(user.getRole()).title(user.getTitle()).build();
+                .fullName(user.getFullName()).role(user.getRole()).globalRole(user.getGlobalRole()).title(user.getTitle()).build();
     }
 
     @Transactional
