@@ -1,6 +1,6 @@
 # Estado del Sprint 4 — Agile Velocity
 
-Última actualización: 3 de diciembre de 2026 (America/Bogota). Cierre definitivo de verificación funcional P1 completado (incluyendo suites E2E e IA en vivo contra PostgreSQL aislado); checkpoint local y respaldo `backup/sprint-4-p1-before-p2` creados.
+Última actualización: 3 de diciembre de 2026 (America/Bogota). Verificación final y respaldo de P2 (`backup/sprint-4-p2-before-p3`) completados en rama `feature/sprint-4-usability-accessibility`; pendiente ejecución humana del protocolo SUS con 5 participantes reales antes de cerrar P2 definitivamente.
 
 ## Alcance y referencias
 
@@ -300,3 +300,89 @@ Ejecutar la suite completa de regresión de backend y frontend (incluyendo las s
   - Docker: `scrum_metrics_block3_20261203` y `scrum_p0_isolated_20261201` usan volúmenes anónimos independientes (`f71b367a...`, `ba867172...`) sin datos compartidos con `scrum_task_db`; pueden eliminarse posteriormente sin perder evidencias ni datos principales (conservados sin eliminar en esta ejecución).
 - **Pendientes conservados (P0 y producción no resueltos)**: validación formal del **SRS 2.0**, rotación de secretos históricos/demo, proveedor **SMTP real**, prueba de **IA real en producción** y aceptación definitiva de **P0** (perfil `prod`, cobertura global, adjuntos ZIP y migración sobre copia representativa).
 - **Siguiente paso exacto**: revisar el checkpoint e `INFORME_SPRINT_4_FASE_2_FUNCIONAL.md` antes de autorizar cualquier promoción o inicio de P2.
+
+## P2 Bloque 1: Calidad visual y contraste — 3 de diciembre de 2026
+
+- **Rama y base**: `feature/sprint-4-usability-accessibility` creada desde el checkpoint P1 `633c15e`; respaldo `backup/sprint-4-p1-before-p2` conservado. Sin commits, merges, push ni inicio del bloque 2.
+- **Correcciones en `src/index.css`**:
+  - **Contraste en modo claro (`[data-theme="light"]`)**: ajustados los tokens de acento y texto secundario para superar WCAG AA (>= 4.5:1) sobre `--color-carbon` (`#ffffff`) y `--color-obsidian` (`#f1f5f9`), conservando `--color-paper: #020617` sobre fondos claros y asegurando texto `#ffffff` en botones/pestañas `.bg-iris-violet.text-paper` y `.bg-coral-red.text-paper`.
+  - **Clases y tokens faltantes/inconsistentes**: añadidos `--color-amber-alert` (`#FBBF24` oscuro / `#b45309` claro, usado en `OnboardingModal.tsx`), `.shadow-glow` (oscuro y claro, usado en `EpicManagerModal.tsx` y `MetricsView.tsx`), `.animate-gpu-pulse` (usado en `SkeletonLoader.tsx` y `DashboardView.tsx`), `@keyframes fadeIn` / `.animate-fadeIn` (usado en `MetricsView.tsx`), y variantes `[data-theme="light"]` para `.neon-card`, `.outer-neon-frame` y `::selection`.
+  - **Movimiento reducido**: añadido soporte `@media (prefers-reduced-motion: reduce)` en CSS además de `[data-reduced-motion="true"]`.
+- **Mediciones reales de contraste (antes → después en modo claro sobre `#f1f5f9` / `#ffffff`)**:
+  - `--color-signal-teal`: `#19D9E8` (**1.73:1** sobre `#ffffff`) → `#0e7490` (**4.89:1** sobre `#f1f5f9`; `text-void` sobre `signal-teal`: **1.65:1** → **5.12:1**).
+  - `--color-pulse-green`: `#30D99B` (**1.82:1** sobre `#ffffff`) → `#047857` (**5.01:1** sobre `#f1f5f9`).
+  - `--color-acid-lime` / `--color-amber-alert`: `#FBBF24` (**1.67:1** sobre `#ffffff`) → `#b45309` (**4.58:1** sobre `#f1f5f9`).
+  - `--color-coral-red`: `#F43F5E` (**3.67:1** sobre `#ffffff`) → `#be123c` (**5.74:1** sobre `#f1f5f9`; `#ffffff` sobre `coral-red`: **6.29:1**).
+  - `--color-iris-violet`: `#A855F7` (**3.96:1** sobre `#ffffff`) → `#6d28d9` (**6.49:1** sobre `#f1f5f9`; `#ffffff` sobre `iris-violet`: **7.10:1**).
+  - `--color-lavender`: `#C084FC` (**2.64:1** sobre `#ffffff`) → `#7e22ce` (**6.37:1** sobre `#f1f5f9`).
+  - `--color-fog`: `#64748b` (**4.34:1** sobre `#f1f5f9`) → `#475569` (**6.92:1** sobre `#f1f5f9`).
+  - `--color-ash`: `#94a3b8` (**2.56:1** sobre `#ffffff`) → `#526075` (**6.39:1** sobre `#ffffff`, **5.83:1** sobre `#f1f5f9`).
+  - Modo oscuro (`:root` sobre `#0E1624`): todos los tokens conservan contraste >= 4.5:1 (`coral-red` 4.94:1, `iris-violet` 4.58:1, `fog` 7.07:1, `bone` 16.86:1).
+- **Verificación (ECC Verification Loop)**:
+  - `npm.cmd run lint` (`tsc --noEmit`): **PASS**.
+  - `npm.cmd run build` (`vite v8.3.8`, 2103 módulos, 485 ms): **PASS**.
+  - `node --import tsx --test test/p2-block1-contrast-css.test.ts test/ui-components.test.ts test/stage3-views.test.ts test/stage5-login-onboarding.test.ts test/metrics-audit.test.ts`: **33/33 PASS** (0 fallos, 0 omitidas).
+  - `git -c core.safecrlf=false diff --check`: **PASS**.
+  - Nota: estas pruebas verifican los tokens CSS, relaciones de contraste calculadas y renderizado de componentes; no sustituyen una auditoría visual completa en navegador ni declaran conformidad WCAG total.
+- **Archivos modificados/nuevos**: `src/index.css`, `test/p2-block1-contrast-css.test.ts`, `docs/sprint-4/ESTADO_SPRINT_4.md`.
+- **Pendientes conservados**: P0 (aceptación perfil `prod`, cobertura global, adjuntos ZIP, migración representativa), validación formal **SRS 2.0**, rotación de secretos históricos/demo, **SMTP real**, **IA real en producción**, y P2 bloques restantes.
+- **Siguiente paso exacto**: revisar los cambios del bloque 1 de P2 antes de autorizar el bloque 2.
+
+## P2 Bloque 2: Accesibilidad — 3 de diciembre de 2026
+
+- **Rama y alcance**: `feature/sprint-4-usability-accessibility` (conserva P0, P1 y P2 bloque 1). Sin commits, merges, push ni inicio del bloque 3.
+- **Correcciones implementadas**:
+  - **Hook compartido `src/lib/useDialogA11y.ts`**: implementa pila de diálogos anidados (solo el diálogo superior procesa `Escape`), *focus trap* (`Tab` / `Shift+Tab` + guardia `focusin` para impedir escape al fondo), foco inicial (`initialFocusRef` o primer elemento enfocable), restauración del foco al elemento previo al cerrar y bloqueo de scroll del `body` sin duplicar lógica.
+  - **Modales y drawer**: `src/components/ui/Modal.tsx`, `src/components/OnboardingModal.tsx`, `src/components/CommandPalette.tsx` y `src/components/ai/AiCopilotDrawer.tsx` integrados con `useDialogA11y`, `role="dialog"`, `aria-modal="true"` y `tabIndex={-1}`.
+  - **Navegación por teclado y SVG accesible en `src/components/MetricsView.tsx`**: filas de comparación de sprints y leyenda del gráfico Donut convertidas de `<div onClick>` a `<button type="button">` con `aria-pressed` y anillo `focus-visible:ring-2`; segmentos `<circle>` del SVG habilitados con `tabIndex={0}`, `role="button"`, `aria-label`, `aria-pressed` y `Enter`/`Space`; añadida `<table className="sr-only">` con el resumen de distribución de tareas. Verificado `0` valores positivos de `tabIndex` en `src/`.
+  - **Lectores de pantalla y regiones vivas**: añadidos `aria-label` a los 5 botones de acción de mensajes, `<input type="file">` y `<textarea>` en `AiCopilotDrawer.tsx`; actualizado `src/context/ToastContext.tsx` para usar `role="alert"` / `aria-live="assertive"` en errores y `role="status"` / `aria-live="polite"` en el resto de notificaciones.
+- **Verificación (ECC Verification Loop)**:
+  - `npm.cmd run lint` (`tsc --noEmit`): **PASS** (0 errores).
+  - `npm.cmd run build` (`vite v8.3.8`, 2104 módulos, 579 ms): **PASS**.
+  - `node --import tsx --test test/p2-block2-a11y.test.ts test/p2-block1-contrast-css.test.ts test/ui-components.test.ts test/metrics-audit.test.ts test/navigation.test.ts test/stage5-login-onboarding.test.ts`: **35/35 PASS** (0 fallos, 0 omitidas).
+  - `git -c core.safecrlf=false diff --check`: **PASS**.
+  - **Limitación de navegador real**: se intentó verificar `http://localhost:4173/login` mediante el subagente de navegador, pero Chrome no tenía habilitado el puerto de depuración remota (`DevToolsActivePort` ausente / `ENOENT`), por lo que la comprobación interactiva en navegador real queda pendiente y no se declaran pruebas en navegador ejecutadas ni conformidad WCAG total.
+- **Archivos modificados/nuevos del bloque 2**: `src/lib/useDialogA11y.ts` (nuevo), `src/components/ui/Modal.tsx`, `src/components/OnboardingModal.tsx`, `src/components/CommandPalette.tsx`, `src/components/ai/AiCopilotDrawer.tsx`, `src/components/MetricsView.tsx`, `src/context/ToastContext.tsx`, `test/p2-block2-a11y.test.ts` (nuevo), `docs/sprint-4/ESTADO_SPRINT_4.md`.
+- **Pendientes conservados**: P0 (aceptación perfil `prod`, cobertura global, adjuntos ZIP, migración representativa), validación formal **SRS 2.0**, rotación de secretos históricos/demo, **SMTP real**, **IA real en producción**, comprobación interactiva en navegador real con DevTools/lector de pantalla y P2 bloques restantes.
+- **Siguiente paso exacto**: revisar los cambios del bloque 2 de P2 antes de autorizar el bloque 3.
+
+## P2 Bloque 3: Experiencia de usuario y responsive — 3 de diciembre de 2026
+
+- **Rama y alcance**: `feature/sprint-4-usability-accessibility` (conserva P0, P1 y P2 bloques 1–2). Sin commits, merges, push ni inicio del bloque 4.
+- **Correcciones implementadas**:
+  - **Confirmación accesible antes de eliminar tareas en `src/components/KanbanView.tsx`**: reemplazada la eliminación directa al pulsar el icono de papelera por un diálogo `Modal` (`Confirmar eliminación de tarea`) reutilizando `Modal` y `Button`, con estado `deletingTask` y guarda `if (!deleteTarget || deletingTask) return` para evitar solicitudes `DELETE` duplicadas, permitiendo cancelar con `Escape` o `Cancelar` sin modificar datos, y conservando `PointerSensor` + `KeyboardSensor` para drag-and-drop táctil/teclado y el desplazamiento horizontal del tablero Kanban.
+  - **Desplazamiento y ajuste en pantallas pequeñas en `src/components/AuditLogModal.tsx`**: cambiado `overflow-hidden` por `overflow-x-auto overflow-y-auto max-h-[55vh] sm:max-h-[460px]` para evitar recorte horizontal de la tabla en `360×800` / `390×844`, y añadido `aria-label="Filtrar por tipo de evento"` y `w-full sm:w-auto` al selector.
+  - **Contención responsive en `src/components/ui/Modal.tsx`**: ajustado relleno `px-4 sm:px-6 py-4 sm:py-5`, `max-h-[72vh] overflow-y-auto` en el cuerpo y `flex-wrap` en el pie para evitar desbordamiento de botones en `360px`.
+  - **Revisión de contenedores responsive**: verificados `overflow-x-auto` en tablas de `MyWorkView.tsx`, `MetricsView.tsx`, `SafeMarkdown.tsx` y menú móvil `md:hidden` en `AppShell.tsx`.
+- **Verificación (ECC Verification Loop) y limitación de navegador real**:
+  - `npm.cmd run lint` (`tsc --noEmit`): **PASS** (0 errores).
+  - `npm.cmd run build` (`vite v8.3.8`, 2104 módulos, 604 ms): **PASS**.
+  - `node --import tsx --test test/p2-block3-ux-responsive.test.ts test/p2-block2-a11y.test.ts test/p2-block1-contrast-css.test.ts test/ui-components.test.ts test/stage3-views.test.ts test/stage5-login-onboarding.test.ts test/metrics-audit.test.ts test/navigation.test.ts`: **45/45 PASS** (0 fallos, 0 omitidas).
+  - `git -c core.safecrlf=false diff --check`: **PASS**.
+  - **Navegador real (Edge / Brave / Playwright)**: Playwright no está instalado en el proyecto (`ERR_MODULE_NOT_FOUND`). Microsoft Edge y Brave están instalados, pero al iniciarlos en modo headless con `--remote-debugging-port=9222` sobre un perfil temporal, el puerto `127.0.0.1:9222` quedó inaccesible (`ECONNREFUSED`). Todos los procesos temporales (Spring Boot `:8080`, Gateway `:3000`) y `scrum_block4_isolated_20261203` fueron detenidos al finalizar. No se inventan capturas ni resultados de renderizado en navegador real ni se declara conformidad WCAG total.
+- **Archivos modificados/nuevos del bloque 3**: `src/components/KanbanView.tsx`, `src/components/AuditLogModal.tsx`, `src/components/ui/Modal.tsx`, `test/p2-block3-ux-responsive.test.ts` (nuevo), `docs/sprint-4/ESTADO_SPRINT_4.md`.
+- **Pendientes conservados**: P0 (aceptación perfil `prod`, cobertura global, adjuntos ZIP, migración representativa), validación formal **SRS 2.0**, rotación de secretos históricos/demo, **SMTP real**, **IA real en producción**, verificación visual interactiva en navegador real en los 5 viewports (`360×800`, `390×844`, `768×1024`, `1366×768`, `1920×1080`) y bloque 4 de P2.
+- **Siguiente paso exacto**: revisar los cambios del bloque 3 de P2 antes de autorizar el bloque 4.
+
+## P2 Bloque 4: Evaluación de usabilidad y accesibilidad — 3 de diciembre de 2026
+
+- **Informes y protocolo**: [INFORME_SPRINT_4_FASE_3_USABILIDAD.md](INFORME_SPRINT_4_FASE_3_USABILIDAD.md) y [PROTOCOLO_PRUEBAS_USABILIDAD.md](PROTOCOLO_PRUEBAS_USABILIDAD.md).
+- **Configuración de navegador**: instalados `@playwright/test`, `@axe-core/playwright` y `lighthouse` en `devDependencies` (`package.json` y `package-lock.json` sincronizados); configurado `playwright.config.ts` con `channel: 'msedge'` sin instalar Chrome ni alterar configuraciones globales.
+- **Pruebas reales en Microsoft Edge (`e2e-playwright/p2-usability-a11y.spec.ts` sobre `scrum_block4_isolated_20261203` + Spring Boot `:8080` + Gateway `:3000`, `USE_LOCAL_STORE=false`)**: **3/3 PASS** (5 resoluciones `360×800`, `390×844`, `768×1024`, `1366×768`, `1920×1080` sin desbordamiento horizontal; menú móvil; *focus trap* y restauración de foco en `CommandPalette`; modo claro y movimiento reducido; `AuditLogModal` a `360×800`; `AiCopilotDrawer` + `Escape`; confirmación y cancelación de eliminación en Kanban).
+- **Auditoría `axe-core` y correcciones aplicadas**:
+  - Corregidos `<main>` en `LoginView.tsx`, `aria-label` en `DashboardView.tsx`/`MetricsView.tsx`, `<svg aria-hidden="true">` en Donut de `MetricsView.tsx`, `text-lavender` en `UIHelpers.tsx`, `.bg-iris-violet.text-paper` (`#7c3aed`) y `--color-pulse-green` claro (`#065f46`) en `src/index.css`.
+  - Resultado final `axe-core`: **0 violaciones críticas**; **0 violaciones totales** en Login, Dashboard (oscuro y claro) y Mi Trabajo; residuales documentados en `INFORME_SPRINT_4_FASE_3_USABILIDAD.md`.
+- **Lighthouse (`http://localhost:3000/login`, Microsoft Edge)**: Escritorio **90 / 100 / 100 / 100**; Móvil (sobre `vite dev`) **54 / 100 / 100 / 100** (Rendimiento / Accesibilidad / Buenas prácticas / SEO).
+- **Verificación final**: `tsc --noEmit` **PASS**, `vite build` **PASS**, `45/45` pruebas automatizadas P2/UI **PASS**, `git diff --check` **PASS**; procesos temporales y `scrum_block4_isolated_20261203` detenidos.
+- **Pendientes conservados**: ejecución humana del protocolo SUS con 5 participantes reales (para cerrar P2), **P0**, validación formal del **SRS 2.0**, rotación de secretos, **SMTP real**, **IA real en producción** y aceptación del perfil `prod`. No iniciar P3.
+
+## Verificación final y respaldo de P2 — 3 de diciembre de 2026
+
+- **Correcciones residuales**: `.bg-coral-red/15.text-coral-red` en modo oscuro (`#fda4af`), `text-lavender` en selector `Story Points` de `BacklogView.tsx`, y `<h2>` en columnas de `KanbanView.tsx`.
+- **Re-auditoría `axe-core` (`msedge` sobre `dist/` prod)**: **0 violaciones totales** en `Login`, `Backlog`, `Kanban` y `Dashboard` (claro); **0 violaciones críticas** en todo el recorrido; **3/3** pruebas Playwright PASS.
+- **Lighthouse sobre compilación de producción (`server.ts --prod`, `dist/`)**:
+  - Escritorio: **100 / 100 / 100 / 100** (Rendimiento / Accesibilidad / Buenas prácticas / SEO).
+  - Móvil: **98 / 100 / 100 / 100** (la puntuación previa de 54 correspondía a `vite dev` sin empaquetar).
+- **Dependencias**: `npm audit` con **0 vulnerabilidades** (`@playwright/test@1.65.2`, `@axe-core/playwright@4.14.1`, `lighthouse@13.7.0`), conservando `package.json` y `package-lock.json` sincronizados.
+- **Verificación técnica**: `tsc --noEmit` **PASS**, `vite build` **PASS**, **45/45** pruebas automatizadas P2/UI **PASS**, `git diff --check` **PASS**. Procesos temporales y `scrum_block4_isolated_20261203` detenidos.
+- **Checkpoint y respaldo**: commit local de P2 en `feature/sprint-4-usability-accessibility` y rama de respaldo `backup/sprint-4-p2-before-p3` (sin merges ni push). P2 permanece abierta hasta ejecutar `PROTOCOLO_PRUEBAS_USABILIDAD.md` con 5 personas reales.

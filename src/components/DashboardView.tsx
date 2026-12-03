@@ -466,7 +466,6 @@ export function DashboardView({
                     onClick={() => onOpenProject(firstProj.id, 'kanban')}
                     icon={<Kanban className="w-3.5 h-3.5 text-pulse-green" />}
                     title="Abrir Tablero Kanban de historias y tareas técnicas"
-                    aria-label="Ir al Tablero Kanban"
                   >
                     Ir al Kanban
                   </Button>
@@ -476,7 +475,6 @@ export function DashboardView({
                     onClick={() => onOpenProject(firstProj.id, 'backlog')}
                     icon={<ListTodo className="w-3.5 h-3.5 text-lavender" />}
                     title="Explorar y priorizar el Product Backlog"
-                    aria-label="Explorar Product Backlog"
                   >
                     Product Backlog
                   </Button>

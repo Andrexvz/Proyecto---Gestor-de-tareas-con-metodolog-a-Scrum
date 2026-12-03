@@ -58,6 +58,7 @@ import type {
   ProactiveAlert,
 } from '../../types/ai';
 import { SafeMarkdown } from './SafeMarkdown';
+import { useDialogA11y } from '../../lib/useDialogA11y';
 
 interface AiCopilotDrawerProps {
   open: boolean;
@@ -91,6 +92,8 @@ export default function AiCopilotDrawer({
   const { showToast } = useToast();
 
   const [fullscreen, setFullscreen] = useState(false);
+  const drawerDialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y({ open, onClose, dialogRef: drawerDialogRef });
   const [tab, setTab] = useState<'chat' | 'history' | 'alerts' | 'settings'>('chat');
   const [mode, setMode] = useState<AiMode>('AUTO');
   const [temporaryChat, setTemporaryChat] = useState(false);
@@ -464,10 +467,15 @@ export default function AiCopilotDrawer({
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[2px]"
-      role="dialog"
-      aria-label="Agile Velocity AI Copiloto"
+      onClick={onClose}
     >
       <div
+        ref={drawerDialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Agile Velocity AI Copiloto"
+        onClick={(e) => e.stopPropagation()}
         className={`flex flex-col bg-carbon border-l border-graphite shadow-2xl transition-all duration-200 ${
           fullscreen ? 'w-full' : 'w-full sm:w-[500px] lg:w-[560px]'
         } h-full`}
@@ -699,6 +707,7 @@ export default function AiCopilotDrawer({
                         }}
                         className="hover:text-paper inline-flex items-center gap-1"
                         title="Copiar respuesta"
+                        aria-label="Copiar respuesta"
                       >
                         {copiedId === msg.id ? <Check className="w-3 h-3 text-pulse-green" /> : <Copy className="w-3 h-3" />}
                       </button>
@@ -707,6 +716,7 @@ export default function AiCopilotDrawer({
                         onClick={() => handleSpeak(msg)}
                         className="hover:text-paper"
                         title="Leer respuesta en voz alta"
+                        aria-label="Leer respuesta en voz alta"
                       >
                         {speakingId === msg.id ? <VolumeX className="w-3 h-3 text-signal-teal" /> : <Volume2 className="w-3 h-3" />}
                       </button>
@@ -716,6 +726,7 @@ export default function AiCopilotDrawer({
                         disabled={streaming}
                         className="hover:text-paper disabled:opacity-40"
                         title="Regenerar respuesta"
+                        aria-label="Regenerar respuesta"
                       >
                         <RefreshCw className="w-3 h-3" />
                       </button>
@@ -726,6 +737,7 @@ export default function AiCopilotDrawer({
                             onClick={() => sendAiFeedback(activeConvId, msg.id, 'up')}
                             className={`hover:text-pulse-green ${msg.feedback === 'up' ? 'text-pulse-green' : ''}`}
                             title="Útil"
+                            aria-label="Marcar respuesta como útil"
                           >
                             <ThumbsUp className="w-3 h-3" />
                           </button>
@@ -734,6 +746,7 @@ export default function AiCopilotDrawer({
                             onClick={() => sendAiFeedback(activeConvId, msg.id, 'down')}
                             className={`hover:text-coral-red ${msg.feedback === 'down' ? 'text-coral-red' : ''}`}
                             title="Mejorar"
+                            aria-label="Marcar respuesta para mejorar"
                           >
                             <ThumbsDown className="w-3 h-3" />
                           </button>
@@ -794,6 +807,7 @@ export default function AiCopilotDrawer({
                   ref={fileInputRef}
                   type="file"
                   accept=".pdf,.docx,.txt,.md,.csv,.xlsx"
+                  aria-label="Seleccionar archivo adjunto"
                   className="hidden"
                   onChange={handleFileChange}
                 />
@@ -824,6 +838,7 @@ export default function AiCopilotDrawer({
                 <textarea
                   rows={2}
                   value={input}
+                  aria-label="Mensaje para Agile Velocity AI"
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {

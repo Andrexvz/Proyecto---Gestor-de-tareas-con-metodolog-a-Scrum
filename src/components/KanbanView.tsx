@@ -311,7 +311,7 @@ function KanbanColumn({
       }`}
     >
       <div className="px-3.5 py-3 border-b border-graphite flex items-center justify-between">
-        <h3 className="text-[13px] font-semibold text-bone tracking-tight">{title}</h3>
+        <h2 className="text-[13px] font-semibold text-bone tracking-tight">{title}</h2>
         <Badge variant={badgeVariant} size="sm" shape="pill">
           {count}
         </Badge>
@@ -368,6 +368,10 @@ export function KanbanView({
   const [newCommentText, setNewCommentText] = useState('');
   const [postingComment, setPostingComment] = useState(false);
   const [loadingComments, setLoadingComments] = useState(false);
+
+  // Delete Task Confirmation Modal
+  const [deleteTarget, setDeleteTarget] = useState<TaskItem | null>(null);
+  const [deletingTask, setDeletingTask] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -499,14 +503,24 @@ export function KanbanView({
     }
   };
 
-  const handleDeleteTask = async (taskId: number) => {
-    const task = effectiveTasks.find((t) => t.id === taskId);
+  const handleRequestDeleteTask = (taskId: number) => {
+    const task = effectiveTasks.find((t) => t.id === taskId) ?? null;
+    setDeleteTarget(task);
+  };
+
+  const handleConfirmDeleteTask = async () => {
+    if (!deleteTarget || deletingTask) return;
+    setDeletingTask(true);
     try {
-      await apiFetch(`/api/v1/tasks/${taskId}`, { method: 'DELETE' });
+      await apiFetch(`/api/v1/tasks/${deleteTarget.id}`, { method: 'DELETE' });
+      const deletedCode = deleteTarget.code;
+      setDeleteTarget(null);
       await onRefresh();
-      showToast(`Tarea ${task?.code ?? ''} eliminada correctamente`, 'info');
+      showToast(`Tarea ${deletedCode} eliminada correctamente`, 'info');
     } catch (err: any) {
       showToast(err?.message || 'Error al eliminar la tarea', 'error');
+    } finally {
+      setDeletingTask(false);
     }
   };
 
@@ -863,7 +877,7 @@ export function KanbanView({
                             onChangeAssignee={handleChangeAssignee}
                             onChangeStatus={persistTaskStatus}
                             onEditTask={handleOpenEditTask}
-                            onDeleteTask={handleDeleteTask}
+                            onDeleteTask={handleRequestDeleteTask}
                             onManageImpediments={setImpedimentTask}
                           />
                         ))
@@ -1124,6 +1138,47 @@ export function KanbanView({
           onClose={() => setImpedimentTask(null)}
           onRefresh={onRefresh}
         />
+      )}
+
+      {/* Delete Task Confirmation Modal */}
+      {deleteTarget && (
+        <Modal
+          open={Boolean(deleteTarget)}
+          onClose={() => {
+            if (!deletingTask) setDeleteTarget(null);
+          }}
+          title="Confirmar eliminación de tarea"
+          size="sm"
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={deletingTask}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                loading={deletingTask}
+                disabled={deletingTask}
+                onClick={handleConfirmDeleteTask}
+              >
+                Eliminar tarea
+              </Button>
+            </>
+          }
+        >
+          <p className="text-[13px] text-mist leading-relaxed">
+            ¿Deseas eliminar la tarea{' '}
+            <strong className="text-paper font-mono">{deleteTarget.code}</strong>? Esta acción no se
+            puede deshacer.
+          </p>
+        </Modal>
       )}
     </div>
   );

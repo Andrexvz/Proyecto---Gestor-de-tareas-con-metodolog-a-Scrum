@@ -715,14 +715,16 @@ export function MetricsView({ project, metrics: sourceMetrics, tasks, sprints = 
                   const diff = row.completedPoints - row.plannedPoints;
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={row.sprintId}
+                      aria-pressed={isSelected}
                       onMouseEnter={() => setActiveTooltip(row)}
                       onMouseLeave={() => setActiveTooltip(null)}
                       onClick={() =>
                         setSelectedSprintId(selectedSprintId === row.sprintId ? 'ALL' : row.sprintId)
                       }
-                      className={`p-3 rounded-inputs transition-all cursor-pointer border ${
+                      className={`w-full text-left p-3 rounded-inputs transition-all cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-teal/70 ${
                         isSelected
                           ? 'bg-obsidian border-iris-violet/70 shadow-glow'
                           : isHovered
@@ -816,7 +818,7 @@ export function MetricsView({ project, metrics: sourceMetrics, tasks, sprints = 
                           </span>
                         </div>
                       )}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -860,8 +862,7 @@ export function MetricsView({ project, metrics: sourceMetrics, tasks, sprints = 
                   <svg
                     className="w-full h-full -rotate-90 transform drop-shadow-md"
                     viewBox="0 0 200 200"
-                    aria-label="Gráfico Donut de tareas por estado"
-                    role="img"
+                    aria-hidden="true"
                   >
                     {/* Background Ring */}
                     <circle
@@ -921,14 +922,16 @@ export function MetricsView({ project, metrics: sourceMetrics, tasks, sprints = 
                   {donutSegments.map((seg) => {
                     const isSelected = activeTaskSlice === seg.key;
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={seg.key}
+                        aria-pressed={isSelected}
                         onMouseEnter={() => setActiveTaskSlice(seg.key)}
                         onMouseLeave={() => setActiveTaskSlice(null)}
                         onClick={() =>
                           setActiveTaskSlice(activeTaskSlice === seg.key ? null : seg.key)
                         }
-                        className={`flex items-center justify-between gap-2 p-2 rounded-inputs transition-all cursor-pointer border ${
+                        className={`w-full text-left flex items-center justify-between gap-2 p-2 rounded-inputs transition-all cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-teal/70 ${
                           isSelected
                             ? 'bg-obsidian border-graphite shadow-subtle'
                             : 'bg-obsidian/40 border-transparent hover:bg-obsidian/80'
@@ -938,6 +941,7 @@ export function MetricsView({ project, metrics: sourceMetrics, tasks, sprints = 
                           <span
                             className="w-3 h-3 rounded-sm shrink-0 shadow-sm"
                             style={{ backgroundColor: seg.color }}
+                            aria-hidden="true"
                           />
                           <span className="text-[12px] font-medium text-mist truncate">
                             {seg.label}
@@ -947,10 +951,28 @@ export function MetricsView({ project, metrics: sourceMetrics, tasks, sprints = 
                           <strong className="text-bone">{seg.count}</strong>{' '}
                           <span className="text-[10px]">({seg.percent}%)</span>
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
+                <table className="sr-only" aria-label="Resumen accesible de distribución de tareas">
+                  <thead>
+                    <tr>
+                      <th scope="col">Estado</th>
+                      <th scope="col">Tareas</th>
+                      <th scope="col">Porcentaje</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {donutSegments.map((seg) => (
+                      <tr key={seg.key}>
+                        <td>{seg.label}</td>
+                        <td>{seg.count}</td>
+                        <td>{seg.percent}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

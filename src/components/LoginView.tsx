@@ -156,7 +156,7 @@ export function LoginView() {
   };
 
   return (
-    <div className="min-h-screen bg-void text-mist grid lg:grid-cols-12 selection:bg-iris-violet/30">
+    <main className="min-h-screen bg-void text-mist grid lg:grid-cols-12 selection:bg-iris-violet/30">
       {/* Left Architectural Context Panel */}
       <div className="hidden lg:flex lg:col-span-7 flex-col justify-between p-12 bg-carbon border-r border-graphite relative overflow-hidden">
         {/* Subtle decorative background gradient */}
@@ -541,6 +541,6 @@ export function LoginView() {
           )}
         </motion.div>
       </div>
-    </div>
+    </main>
   );
 }

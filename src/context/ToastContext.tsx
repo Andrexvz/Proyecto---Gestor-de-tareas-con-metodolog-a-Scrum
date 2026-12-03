@@ -114,7 +114,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 }
                 transition={{ duration: 0.18, ease: 'easeOut' }}
                 className={`pointer-events-auto relative overflow-hidden flex items-start gap-3 p-3.5 rounded-cards bg-obsidian/95 backdrop-blur-md border ${variantConfig.border} ${variantConfig.glow} shadow-xl group`}
-                role="status"
+                role={toast.variant === 'error' ? 'alert' : 'status'}
+                aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
               >
                 {/* Subtle vertical indicator bar */}
                 <div
