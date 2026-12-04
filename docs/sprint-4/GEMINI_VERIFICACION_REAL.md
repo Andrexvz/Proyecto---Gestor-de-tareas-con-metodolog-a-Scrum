@@ -4,9 +4,32 @@ Fecha: 2026-12-04. Estado: **NO GO**. Este documento es evidencia parcial, no un
 
 ## Corrección preparada tras la prueba del usuario
 
-El usuario confirmó HTTP 200 y marcador correcto para `gemini-3.5-flash-lite`, tanto en generateContent como en streamGenerateContent. Se adopta ese modelo por su confirmación explícita. **Discrepancia pendiente:** el archivo local `.p0-verification/gemini-live/report.json`, con fecha `2026-12-04T21:17:32.3845707Z`, contiene ListModels HTTP 400, catálogo incompleto y ninguna generación. No se sustituye ni se presenta este informe como exitoso. Se solicitó la ruta del informe exitoso.
+El usuario confirmó HTTP 200 y marcador correcto para `gemini-3.5-flash-lite`, tanto en generateContent como en streamGenerateContent. La segunda lectura del archivo local confirmó esos resultados. La primera lectura había encontrado un informe anterior de ListModels HTTP 400; la discrepancia quedó resuelta sin volver a solicitar la clave ni repetir llamadas.
 
-La causa operativa abordada es la selección de un modelo antiguo no disponible para la petición reportada. El mensaje se origina en el 404 del proveedor, no en una ruta del frontend. El endpoint predeterminado tiene la estructura correcta. No está demostrada aún la razón exacta del rechazo de Google para esta cuenta (disponibilidad del modelo frente a sobrescritura del endpoint/modelo); la aceptación publicada sigue siendo obligatoria.
+El mensaje reportado se origina en el 404 del proveedor, no en una ruta del frontend. El endpoint predeterminado tiene la estructura correcta. **La causa exacta del 404 publicado todavía no está demostrada:** el nuevo informe incluye `gemini-2.5-flash` en ListModels y su GetModel responde 200. Por tanto, no puede afirmarse que la retirada o ausencia de ese modelo sea la causa suficiente. Faltan la configuración efectiva y la petición de producción. Se reemplaza por el modelo cuyo generateContent y streaming están ambos comprobados con la clave del proyecto, según la instrucción del usuario.
+
+### Evidencia real conservada
+
+Archivo único encontrado en `.p0-verification/gemini-live/`: `report.json`, 12999 bytes. Inicio: `2026-12-04T21:19:48.5758084Z`. Última modificación: `2026-12-04T21:22:48.7339901Z` (16:22:48 en Colombia). SHA-256: `943E60F5D1D2ED626F63D73F332C4014131D99DECA61A36C2A19B6B35DB31E85`. El archivo original no se modificó durante la revisión ni las pruebas offline.
+
+| Operación real | Resultado guardado |
+| --- | --- |
+| ListModels | HTTP 200, catálogo completo, 67 modelos |
+| GetModel gemini-2.5-flash | HTTP 200 |
+| gemini-3.5-flash-lite generateContent | HTTP 200, marcador correcto, STOP, 6542 ms |
+| gemini-3.5-flash-lite streamGenerateContent | HTTP 200, marcador correcto, STOP, 2 eventos SSE, 711 ms |
+| gemini-3.8-flash generateContent | HTTP 200, marcador correcto, STOP, 73983 ms |
+| gemini-3.8-flash streamGenerateContent | Sin resultado registrado |
+
+El proceso guardó JSON válido desde `finally`, pero terminó con `FAILED_OR_INCOMPLETE`. Por el orden del script, el fallo ocurrió después de la generación de 3.8 y antes de registrar su streaming. Un timeout es compatible con los tiempos y el límite HTTP de 90 segundos, pero el informe antiguo no conserva la categoría de excepción y no permite afirmarlo como causa exacta.
+
+Problema del registro anterior: escribía el informe únicamente al terminar y no identificaba la operación pendiente. Mientras una nueva ejecución seguía activa, un lector podía seguir viendo el resultado anterior. Si se interrumpía el proceso, se podían perder las comprobaciones nuevas aún no guardadas.
+
+Corrección del registro: `Test-GeminiLive.ps1` conserva el informe anterior, asigna un identificador por ejecución, escribe checkpoints JSON mediante reemplazo desde un archivo temporal, guarda la operación pendiente y una categoría de error sin texto privado, y separa `verifiedModels` del estado global de la ejecución. `Test-GeminiEvidence.ps1` verifica exclusivamente esta persistencia de forma offline, sin claves ni red. Pasaron las comprobaciones de sintaxis, ejecución vacía, par exitoso, conservación de éxito tras fallo posterior, igualdad de snapshots JSON y limpieza de temporales. No se repitió ninguna prueba contra Google.
+
+### Promoción y restricción vigente
+
+Corrección local: `982e0fb`. Primera promoción local: dev `037107a` → qa `6aaeba5` → main `91c1469`, sin conflictos y con árboles idénticos al código probado. Los puntos de restauración de main, dev y qa se conservaron. **No se hizo push.** La nueva instrucción del usuario «No modifiques Render ni Neon» detuvo la publicación porque un push a main dispararía el despliegue automático. No se inició el navegador de aceptación ni se modificó ningún servicio remoto. La mejora posterior de evidencias se mantiene también local hasta nueva autorización para publicar.
 
 Cambios:
 
