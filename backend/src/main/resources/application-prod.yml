@@ -4,6 +4,14 @@ server:
       max: 25
       min-spare: 2
 
+# Both routes use the model validated with the project's Free Tier key.
+# GeminiProductionConfiguration rejects stale environment overrides at startup.
+agile:
+  ai:
+    gemini-base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+    gemini-model-fast: ${AI_MODEL_FAST:gemini-3.5-flash-lite}
+    gemini-model-deep: ${AI_MODEL_DEEP:gemini-3.5-flash-lite}
+
 spring:
   datasource:
     url: ${DB_URL}
@@ -17,8 +25,14 @@ spring:
       connection-timeout: 20000
   liquibase:
     contexts: prod
+  mail:
+    test-connection: false
   jpa:
     show-sql: false
+management:
+  health:
+    mail:
+      enabled: false
 springdoc:
   api-docs:
     enabled: false

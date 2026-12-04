@@ -18,8 +18,8 @@ public class AiProperties {
 
     private String geminiApiKey = "";
     private String geminiBaseUrl = "https://generativelanguage.googleapis.com/v1beta";
-    private String geminiModelFast = "gemini-2.5-flash";
-    private String geminiModelDeep = "gemini-2.5-pro";
+    private String geminiModelFast = "gemini-3.5-flash-lite";
+    private String geminiModelDeep = "gemini-3.5-flash-lite";
 
     private String groqApiKey = "";
     private String groqBaseUrl = "https://api.groq.com/openai/v1";
