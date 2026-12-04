@@ -17,8 +17,14 @@ spring:
       connection-timeout: 20000
   liquibase:
     contexts: prod
+  mail:
+    test-connection: false
   jpa:
     show-sql: false
+management:
+  health:
+    mail:
+      enabled: false
 springdoc:
   api-docs:
     enabled: false

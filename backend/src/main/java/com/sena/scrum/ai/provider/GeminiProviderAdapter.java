@@ -229,11 +229,20 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
     private void handleErrorStatus(int status, String body) throws AiProviderException {
         if (status >= 200 && status < 300) return;
         log.warn("[GeminiAdapter] HTTP {} from provider", status);
+        if (status == 400) {
+            throw new AiProviderException("Solicitud inválida enviada a Google Gemini (400).", 400, "AI_BAD_REQUEST");
+        }
         if (status == 401 || status == 403) {
             throw new AiProviderException("Credenciales inválidas o sin permiso para Google Gemini.", 502, "AI_AUTH_ERROR");
         }
+        if (status == 404) {
+            throw new AiProviderException("Modelo o endpoint no disponible en Google Gemini (404).", 502, "AI_MODEL_NOT_FOUND");
+        }
         if (status == 429) {
             throw new AiProviderException("Cuota o límite de tasa excedido en Google Gemini (429).", 429, "AI_RATE_LIMIT");
+        }
+        if (status == 503) {
+            throw new AiProviderException("Google Gemini está temporalmente sobrecargado (503). Intenta nuevamente.", 503, "AI_PROVIDER_UNAVAILABLE");
         }
         throw new AiProviderException("El proveedor de IA respondió con error HTTP " + status, 503, "AI_PROVIDER_UNAVAILABLE");
     }
