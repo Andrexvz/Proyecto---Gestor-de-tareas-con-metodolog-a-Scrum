@@ -29,8 +29,8 @@ services:
       - key: APP_BOOTSTRAP_ADMIN_NAME
         value: Administrador
       - key: AI_PROVIDER
-        value: groq
-      - key: GROQ_API_KEY
+        value: gemini
+      - key: GEMINI_API_KEY
         sync: false
       - key: OLLAMA_ENABLED
         value: "false"
