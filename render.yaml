@@ -29,8 +29,14 @@ services:
       - key: APP_BOOTSTRAP_ADMIN_NAME
         value: Administrador
       - key: AI_PROVIDER
-        value: groq
-      - key: GROQ_API_KEY
+        value: gemini
+      - key: GEMINI_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta
+      - key: AI_MODEL_FAST
+        value: gemini-3.5-flash-lite
+      - key: AI_MODEL_DEEP
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
         sync: false
       - key: OLLAMA_ENABLED
         value: "false"
@@ -48,7 +54,6 @@ services:
   - type: web
     name: agile-velocity-frontend
     runtime: static
-    plan: free
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     autoDeploy: true
