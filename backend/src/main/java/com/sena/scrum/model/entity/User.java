@@ -60,16 +60,11 @@ public class User implements UserDetails {
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         Set<GrantedAuthority> authorities = new HashSet<>();
-        if (role != null) {
-            authorities.add(new SimpleGrantedAuthority(role.name()));
-        }
-        if (memberships != null) {
-            for (ProjectMembership pm : memberships) {
-                if (pm.getScrumRole() != null) {
-                    authorities.add(new SimpleGrantedAuthority("ROLE_" + pm.getScrumRole().name()));
-                }
-            }
-        }
+        // Project roles are evaluated against the requested project in the service layer.
+        // A membership must never grant authority over another project.
+        authorities.add(new SimpleGrantedAuthority(
+                role == Role.ROLE_ADMINISTRADOR || "ADMIN".equals(globalRole)
+                        ? "ROLE_ADMINISTRADOR" : "ROLE_USER"));
         return authorities;
     }
 

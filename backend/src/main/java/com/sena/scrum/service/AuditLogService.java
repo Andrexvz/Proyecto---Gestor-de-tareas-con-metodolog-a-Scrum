@@ -7,6 +7,13 @@ import com.sena.scrum.model.entity.User;
 import com.sena.scrum.model.enums.ScrumRole;
 import com.sena.scrum.repository.AuditLogRepository;
 import com.sena.scrum.repository.ProjectMembershipRepository;
+import com.sena.scrum.repository.ProjectRepository;
+import com.sena.scrum.repository.SprintRepository;
+import com.sena.scrum.repository.UserStoryRepository;
+import com.sena.scrum.repository.TaskRepository;
+import com.sena.scrum.repository.EpicRepository;
+import com.sena.scrum.repository.ImpedimentRepository;
+import com.sena.scrum.repository.TaskCommentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -23,6 +30,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AuditLogService {
 
+    private final ProjectAuthorizationService authorization;
+    private final ProjectRepository projectRepository;
+    private final SprintRepository sprintRepository;
+    private final UserStoryRepository storyRepository;
+    private final TaskRepository taskRepository;
+    private final EpicRepository epicRepository;
+    private final ImpedimentRepository impedimentRepository;
+    private final TaskCommentRepository commentRepository;
+
     private final AuditLogRepository auditLogRepository;
     private final ProjectMembershipRepository membershipRepository;
 
@@ -35,12 +51,15 @@ public class AuditLogService {
 
         List<AuditLog> logs;
         if (action != null && !action.isBlank()) {
-            logs = auditLogRepository.findByActionOrderByTimestampDesc(action.trim(), pageRequest);
+            String requested = action.trim();
+            logs = ("TASK_COMMENT_CREATED".equals(requested) || "TASK_COMMENT_ADDED".equals(requested))
+                    ? auditLogRepository.findByActionInOrderByTimestampDesc(List.of("TASK_COMMENT_CREATED", "TASK_COMMENT_ADDED"), pageRequest)
+                    : auditLogRepository.findByActionOrderByTimestampDesc(requested, pageRequest);
         } else {
             logs = auditLogRepository.findAllByOrderByTimestampDesc(pageRequest);
         }
 
-        return logs.stream().map(this::toResponse).collect(Collectors.toList());
+        return logs.stream().filter(this::canReadLog).map(this::toResponse).collect(Collectors.toList());
     }
 
     @Transactional
@@ -60,12 +79,40 @@ public class AuditLogService {
     }
 
     private void validateCanViewAuditLogs(User user) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
+        authorization.requireActor(user);
+        if (authorization.isAdmin(authorization.currentUser())) return;
         List<ProjectMembership> memberships = membershipRepository.findByUserId(user.getId());
         boolean isSmInAnyProject = memberships.stream().anyMatch(m -> m.getScrumRole() == ScrumRole.SCRUM_MASTER);
         if (!isSmInAnyProject) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Acceso restringido a Administradores y Scrum Masters (RNF-06)");
+        }
+    }
+
+    // Legacy audit rows have no project_id. Unknown/deleted resources fail closed for non-admins.
+    private boolean canReadLog(AuditLog log) {
+        User actor = authorization.currentUser();
+        if (authorization.isAdmin(actor)) return true;
+        Long projectId = auditProjectId(log);
+        return projectId != null && membershipRepository.findByProjectIdAndUserId(projectId, actor.getId())
+                .map(member -> member.getScrumRole() == ScrumRole.SCRUM_MASTER).orElse(false);
+    }
+
+    private Long auditProjectId(AuditLog log) {
+        try {
+            Long id = Long.valueOf(log.getEntityId());
+            return switch (log.getEntityType()) {
+                case "PROJECT" -> projectRepository.findById(id).map(p -> p.getId()).orElse(null);
+                case "SPRINT" -> sprintRepository.findById(id).map(s -> s.getProject().getId()).orElse(null);
+                case "STORY", "USER_STORY" -> storyRepository.findById(id).map(s -> s.getProject().getId()).orElse(null);
+                case "TASK" -> taskRepository.findById(id).map(t -> t.getUserStory().getProject().getId()).orElse(null);
+                case "EPIC" -> epicRepository.findById(id).map(e -> e.getProject().getId()).orElse(null);
+                case "IMPEDIMENT" -> impedimentRepository.findById(id).map(i -> i.getTask().getUserStory().getProject().getId()).orElse(null);
+                case "TASK_COMMENT" -> commentRepository.findById(id).map(c -> c.getTask().getUserStory().getProject().getId()).orElse(null);
+                default -> null;
+            };
+        } catch (NumberFormatException | NullPointerException ex) {
+            return null;
         }
     }
 

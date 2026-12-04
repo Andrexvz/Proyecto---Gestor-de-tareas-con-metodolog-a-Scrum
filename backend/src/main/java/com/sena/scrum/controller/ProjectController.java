@@ -55,7 +55,7 @@ public class ProjectController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Crear nuevo proyecto", description = "Permitido para Administrador y Product Owner.")
     public ResponseEntity<Map<String, Object>> createProject(@Valid @RequestBody ProjectRequest request) {
         ProjectResponse project = projectService.createProject(request);
@@ -63,7 +63,7 @@ public class ProjectController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Actualizar proyecto existente", description = "Modifica código, nombre y descripción del proyecto.")
     public ResponseEntity<ProjectResponse> updateProject(
             @PathVariable Long id,

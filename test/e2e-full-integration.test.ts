@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const API_BASE = 'http://localhost:8080/api/v1';
 
-async function loginUser(email: string, password = 'Password123!') {
+async function loginUser(email: string, password = process.env.TEST_PASSWORD || 'Password123!') {
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -135,6 +135,7 @@ describe('Agile Velocity - Auditoría e Integración Completa Sprint 3 (SENA)', 
     const { token: devToken } = await loginUser('dev1@velocity.dev');
     const { token: smToken } = await loginUser('sm@velocity.dev');
 
+    const devUser = (await loginUser('dev1@velocity.dev')).user;
     // 1. Crear tarea técnica vinculada a historia existente
     const taskRes = await fetch(`${API_BASE}/stories/1/tasks`, {
       method: 'POST',
@@ -144,7 +145,7 @@ describe('Agile Velocity - Auditoría e Integración Completa Sprint 3 (SENA)', 
       },
       body: JSON.stringify({
         description: `Tarea con prueba de bloqueo de impedimento ${Date.now()}`,
-        assignedToId: 4,
+        assignedToId: devUser.id,
       }),
     });
     assert.equal(taskRes.status, 201);
@@ -267,7 +268,7 @@ describe('Agile Velocity - Auditoría e Integración Completa Sprint 3 (SENA)', 
     const bridgeLogin = await fetch('http://localhost:3000/api/v1/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'po@velocity.dev', password: 'Password123!' }),
+      body: JSON.stringify({ email: 'po@velocity.dev', password: process.env.TEST_PASSWORD || 'Password123!' }),
     });
     assert.equal(bridgeLogin.status, 200);
     const bridgeData = await bridgeLogin.json();

@@ -11,6 +11,9 @@ import com.sena.scrum.model.enums.ImpedimentStatus;
 import com.sena.scrum.model.enums.SprintStatus;
 import com.sena.scrum.model.enums.TaskStatus;
 import com.sena.scrum.repository.*;
+import com.sena.scrum.service.ProjectAuthorizationService;
+import com.sena.scrum.model.enums.ScrumRole;
+import org.springframework.security.access.AccessDeniedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,6 +33,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class AiCopilotService {
 
+    private final ProjectAuthorizationService authorization;
     private final AiModelRouter modelRouter;
     private final AiContextService contextService;
     private final AiKnowledgeService knowledgeService;
@@ -51,6 +55,7 @@ public class AiCopilotService {
             Pattern.compile("```action\\s*([\\s\\S]*?)```", Pattern.CASE_INSENSITIVE);
 
     public Map<String, Object> getStatus(User user) {
+        authorization.requireActor(user);
         AiProviderAdapter adapter = modelRouter.resolveAdapter();
         boolean configured = modelRouter.isAnyProviderConfigured();
         return Map.of(
@@ -77,6 +82,7 @@ public class AiCopilotService {
             String attachmentContext,
             boolean temporary
     ) throws AiProviderException {
+        validateContext(user, projectId, prompt, attachmentContext);
         usageService.acquirePermit(user.getId());
         try {
             AiMode effectiveMode = modelRouter.resolveEffectiveMode(
@@ -130,6 +136,7 @@ public class AiCopilotService {
             Consumer<Map<String, Object>> eventSink,
             BooleanSupplier isCancelled
     ) {
+        validateContext(user, projectId, prompt, attachmentContext);
         long startNs = System.nanoTime();
         AtomicLong ttftMs = new AtomicLong(-1L);
 
@@ -331,6 +338,9 @@ public class AiCopilotService {
 
     @Transactional
     public Map<String, Object> assistStory(User user, Long projectId, String prompt, String userRole) throws AiProviderException {
+        authorization.requireActor(user);
+        authorization.requireRoles(projectId, ScrumRole.PRODUCT_OWNER, ScrumRole.SCRUM_MASTER);
+        validateContext(user, projectId, prompt, null);
         usageService.acquirePermit(user.getId());
         try {
             List<Epic> epics = (projectId != null && contextService.canAccessProject(user, projectId))
@@ -409,12 +419,16 @@ public class AiCopilotService {
 
     @Transactional
     public Map<String, Object> assistTasks(User user, Long projectId, Long storyId, String contextText) throws AiProviderException {
+        authorization.requireActor(user);
+        authorization.requireRead(projectId);
+        validateContext(user, projectId, contextText, null);
         usageService.acquirePermit(user.getId());
         try {
             String storyContext = contextText != null ? contextText : "";
             if (storyId != null && contextService.canAccessProject(user, projectId)) {
                 UserStory s = storyRepository.findById(storyId).orElse(null);
                 if (s != null) {
+                    authorization.requireSameProject(projectId, s.getProject().getId());
                     storyContext = String.format("Historia %s: %s\nDescripción: %s\nCriterios: %s",
                             s.getCode(), s.getTitle(), s.getDescription(), s.getAcceptanceCriteria());
                 }
@@ -522,9 +536,21 @@ public class AiCopilotService {
         );
     }
 
+    private void validateContext(User user, Long projectId, String prompt, String attachment) {
+        authorization.requireActor(user);
+        if (projectId != null) authorization.requireRead(projectId);
+        if ((prompt != null && prompt.length() > 8000) || (attachment != null && attachment.length() > 20000)) {
+            throw new IllegalArgumentException("El mensaje o documento excede el limite permitido");
+        }
+    }
+
     private String ensureConversation(User user, String conversationId, Long projectId, AiMode mode, boolean temporary) {
-        if (conversationId != null && !conversationId.isBlank()
-                && conversationStore.getConversation(user.getId(), conversationId).isPresent()) {
+        if (conversationId != null && !conversationId.isBlank()) {
+            var conversation = conversationStore.getConversation(user.getId(), conversationId)
+                    .orElseThrow(() -> new AccessDeniedException("Conversacion no autorizada"));
+            if (!Objects.equals(projectId, conversation.getProjectId())) {
+                throw new AccessDeniedException("No se permite mezclar contextos de proyectos");
+            }
             return conversationId;
         }
         return conversationStore.createConversation(user.getId(), projectId, "Nueva conversación", mode, temporary).getId();

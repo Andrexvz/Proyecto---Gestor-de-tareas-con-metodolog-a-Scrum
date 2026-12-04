@@ -24,5 +24,6 @@ public class ProjectResponse {
     private int completedStories;
     private int totalPoints;
     private int completedPoints;
+    private java.util.Map<String, Long> taskCounts;
     private List<ProjectMembershipResponse> members;
 }

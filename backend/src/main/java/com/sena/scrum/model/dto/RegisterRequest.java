@@ -3,7 +3,6 @@ package com.sena.scrum.model.dto;
 import com.sena.scrum.model.enums.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
 
@@ -26,7 +25,7 @@ public class RegisterRequest {
     @Size(min = 6, message = "La contraseña debe tener al menos 6 caracteres")
     private String password;
 
-    @NotNull(message = "El rol es requerido")
+    // Ignored during public registration; honored only by the administrator service.
     private Role role;
 
     private String title;

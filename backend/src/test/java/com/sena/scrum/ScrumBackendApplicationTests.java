@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScrumBackendApplicationTests {
 
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
-    private final AiStoryService aiStoryService = new AiStoryService();
+    private final AiStoryService aiStoryService = new AiStoryService(org.mockito.Mockito.mock(com.sena.scrum.service.ProjectAuthorizationService.class));
 
     @Test
     @DisplayName("1. BCrypt Password Encoder - Valida encriptación y coincidencia con contraseña demo 123456")
@@ -75,7 +75,7 @@ class ScrumBackendApplicationTests {
 
         assertEquals("po@velocity.dev", po.getUsername());
         assertEquals(1, po.getAuthorities().size());
-        assertEquals("ROLE_PRODUCT_OWNER", po.getAuthorities().iterator().next().getAuthority());
+        assertEquals("ROLE_USER", po.getAuthorities().iterator().next().getAuthority());
         assertTrue(po.isEnabled());
     }
 

@@ -10,11 +10,9 @@ import com.sena.scrum.model.enums.ScrumRole;
 import com.sena.scrum.repository.ProjectMembershipRepository;
 import com.sena.scrum.repository.TaskCommentRepository;
 import com.sena.scrum.repository.TaskRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -22,13 +20,36 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class TaskCommentService {
+
+    private final ProjectAuthorizationService authorization;
 
     private final TaskCommentRepository commentRepository;
     private final TaskRepository taskRepository;
-    private final ProjectMembershipRepository membershipRepository;
     private final AuditLogService auditLogService;
+
+    @Autowired
+    public TaskCommentService(
+            ProjectAuthorizationService authorization,
+            TaskCommentRepository commentRepository,
+            TaskRepository taskRepository,
+            AuditLogService auditLogService
+    ) {
+        this.authorization = authorization;
+        this.commentRepository = commentRepository;
+        this.taskRepository = taskRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    public TaskCommentService(
+            ProjectAuthorizationService authorization,
+            TaskCommentRepository commentRepository,
+            TaskRepository taskRepository,
+            ProjectMembershipRepository ignoredMembershipRepository,
+            AuditLogService auditLogService
+    ) {
+        this(authorization, commentRepository, taskRepository, auditLogService);
+    }
 
     @Transactional(readOnly = true)
     public List<TaskCommentResponse> getCommentsByTask(Long taskId, User currentUser) {
@@ -74,22 +95,13 @@ public class TaskCommentService {
     }
 
     private void validateCanRead(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isMember = membershipRepository.findByProjectIdAndUserId(projectId, user.getId()).isPresent();
-        if (!isMember) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a este proyecto");
-        }
+        authorization.requireActor(user);
+        authorization.requireRead(projectId);
     }
 
     private void validateCanPost(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isDevOrSm = membershipRepository.findByProjectIdAndUserId(projectId, user.getId())
-                .map(m -> m.getScrumRole() == ScrumRole.DEVELOPER || m.getScrumRole() == ScrumRole.SCRUM_MASTER)
-                .orElse(false);
-        if (!isDevOrSm) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Solo los roles Developer y Scrum Master del proyecto pueden publicar comentarios (HU #12)");
-        }
+        authorization.requireActor(user);
+        authorization.requireRoles(projectId, ScrumRole.DEVELOPER, ScrumRole.SCRUM_MASTER);
     }
 
     public TaskCommentResponse toResponse(TaskComment comment) {

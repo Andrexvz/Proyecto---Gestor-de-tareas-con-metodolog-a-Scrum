@@ -19,7 +19,7 @@ export default defineConfig(() => {
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
       proxy: {
         '/api': {
-          target: 'http://localhost:8080',
+          target: process.env.SPRING_BACKEND_URL || 'http://127.0.0.1:8080',
           changeOrigin: true,
           secure: false,
         },
@@ -27,6 +27,11 @@ export default defineConfig(() => {
     },
     build: {
       chunkSizeWarningLimit: 600,
+      modulePreload: {
+        resolveDependencies(_filename, deps) {
+          return deps.filter((dep) => !dep.includes('vendor-dnd'));
+        },
+      },
       rollupOptions: {
         output: {
           manualChunks(id) {
