@@ -87,7 +87,10 @@ public class AiModelRouter {
             } catch (AiProviderException ex) {
                 lastError = ex;
                 if (ex.getStatusCode() == 401 || ex.getStatusCode() == 403 || ex.getStatusCode() == 429
-                        || "AI_PROVIDER_NOT_CONFIGURED".equals(ex.getCode())) {
+                        || "AI_PROVIDER_NOT_CONFIGURED".equals(ex.getCode())
+                        || "AI_MODEL_NOT_FOUND".equals(ex.getCode())
+                        || "AI_AUTH_ERROR".equals(ex.getCode())
+                        || "AI_BAD_REQUEST".equals(ex.getCode())) {
                     throw ex;
                 }
                 log.warn("[AiModelRouter] Attempt {}/{} failed ({}): {}", attempt, maxAttempts, ex.getCode(), ex.getMessage());

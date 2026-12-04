@@ -69,6 +69,7 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
 
             JsonNode root = objectMapper.readTree(response.body());
             String text = extractTextFromCandidate(root);
+            requireVisibleText(!text.isBlank());
             JsonNode usage = root.path("usageMetadata");
             int promptTokens = usage.path("promptTokenCount").asInt(0);
             int completionTokens = usage.path("candidatesTokenCount").asInt(0);
@@ -132,17 +133,19 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
                     .build();
 
             HttpResponse<java.io.InputStream> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
-            if (response.statusCode() >= 400) {
-                String errBody = new String(response.body().readAllBytes(), StandardCharsets.UTF_8);
-                handleErrorStatus(response.statusCode(), errBody);
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                try (var errorStream = response.body()) {
+                    handleErrorStatus(response.statusCode(), "");
+                }
             }
 
+            boolean receivedText = false;
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     if (Thread.currentThread().isInterrupted() || (isCancelled != null && isCancelled.getAsBoolean())) {
                         log.debug("[GeminiAdapter] Stream cancelled by client");
-                        break;
+                        return;
                     }
                     if (line.startsWith("data:")) {
                         String json = line.substring(5).trim();
@@ -150,12 +153,14 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
                         JsonNode root = objectMapper.readTree(json);
                         String delta = extractTextFromCandidate(root);
                         if (!delta.isEmpty()) {
+                            receivedText |= !delta.isBlank();
                             onDelta.accept(delta);
                         }
                     }
                 }
             }
             if (isCancelled == null || !isCancelled.getAsBoolean()) {
+                requireVisibleText(receivedText);
                 onComplete.run();
             }
         } catch (AiProviderException e) {
@@ -217,13 +222,20 @@ public class GeminiProviderAdapter implements AiProviderAdapter {
         if (parts.isArray() && !parts.isEmpty()) {
             StringBuilder sb = new StringBuilder();
             for (JsonNode part : parts) {
-                if (part.has("text")) {
+                if (part.has("text") && !part.path("thought").asBoolean(false)) {
                     sb.append(part.get("text").asText(""));
                 }
             }
             return sb.toString();
         }
         return "";
+    }
+
+    private void requireVisibleText(boolean receivedText) throws AiProviderException {
+        if (!receivedText) {
+            throw new AiProviderException("Google Gemini no devolvio texto util. Intenta nuevamente.",
+                    502, "AI_EMPTY_RESPONSE");
+        }
     }
 
     private void handleErrorStatus(int status, String body) throws AiProviderException {
