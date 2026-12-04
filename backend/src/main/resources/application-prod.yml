@@ -1,8 +1,22 @@
+server:
+  tomcat:
+    threads:
+      max: 25
+      min-spare: 2
+
 spring:
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      idle-timeout: 30000
+      max-lifetime: 600000
+      connection-timeout: 20000
+  liquibase:
+    contexts: prod
   jpa:
     show-sql: false
 springdoc:

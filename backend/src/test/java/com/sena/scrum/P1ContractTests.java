@@ -21,7 +21,7 @@ class P1ContractTests {
         AuthService auth = mock(AuthService.class);
         when(auth.login(any())).thenReturn(AuthResponse.builder().id(7L).email("fixture@example.test")
                 .fullName("Fixture").role(Role.ROLE_ADMINISTRADOR).globalRole("ADMIN").token("fixture").build());
-        var body = new AuthController(auth).login(new LoginRequest()).getBody();
+        var body = new AuthController(auth, null).login(new LoginRequest()).getBody();
         assertEquals("ADMIN", ((Map<?,?>) body.get("user")).get("globalRole"));
     }
     @Test void adminRequestRoleDeserializesWithoutChangingPublicRegistrationPolicy() throws Exception {

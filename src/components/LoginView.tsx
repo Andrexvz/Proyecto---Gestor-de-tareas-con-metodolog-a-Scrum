@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Loader2,
   Lock,
@@ -18,7 +18,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { apiFetch } from '../lib/api';
-import { Button } from './ui';
+import { Button, Input, Modal } from './ui';
 
 const DEMO_ACCOUNTS = [
   {
@@ -51,7 +51,7 @@ const DEMO_ACCOUNTS = [
   },
 ];
 
-export function LoginView() {
+export function LoginView({ onRecoveryComplete }: { onRecoveryComplete?: () => void } = {}) {
   const { login } = useAuth();
   const { showToast } = useToast();
   const shouldReduceMotion = useReducedMotion();
@@ -66,10 +66,32 @@ export function LoginView() {
   const [resetMode, setResetMode] = useState<'none' | 'request' | 'confirm'>('none');
   const [resetEmail, setResetEmail] = useState('');
   const [resetToken, setResetToken] = useState('');
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const token = params.get('reset-token');
+    if (token !== null) {
+      window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      if (/^[A-Za-z0-9_-]{43}$/.test(token)) {
+        setResetToken(token);
+        setResetMode('confirm');
+      } else {
+        onRecoveryComplete?.();
+      }
+    }
+  }, []);
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const [resetFeedback, setResetFeedback] = useState('');
+
+  // Public registration modal state
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+  const [regLoading, setRegLoading] = useState(false);
+  const [regError, setRegError] = useState('');
 
   // Controlled evaluation profiles: only rendered on localhost/dev or explicit demo flag
   const isDemoEnvironment =
@@ -90,10 +112,53 @@ export function LoginView() {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
+      onRecoveryComplete?.();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Credenciales inválidas');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegError('');
+    const trimmedName = regName.trim();
+    const trimmedEmail = regEmail.trim().toLowerCase();
+    if (trimmedName.length < 3) {
+      setRegError('El nombre completo debe tener al menos 3 caracteres.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setRegError('Ingresa un correo electrónico válido.');
+      return;
+    }
+    if (regPassword.length < 8) {
+      setRegError('La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+    if (regPassword !== regConfirmPassword) {
+      setRegError('Las contraseñas no coinciden.');
+      return;
+    }
+    setRegLoading(true);
+    try {
+      await apiFetch('/api/v1/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: trimmedName,
+          email: trimmedEmail,
+          password: regPassword,
+        }),
+      });
+      setRegisterOpen(false);
+      setRegPassword('');
+      setRegConfirmPassword('');
+      await login(trimmedEmail, regPassword);
+    } catch (err: any) {
+      setRegError(err?.message || 'No se pudo completar el registro.');
+    } finally {
+      setRegLoading(false);
     }
   };
 
@@ -148,6 +213,7 @@ export function LoginView() {
       setResetEmail('');
       setResetToken('');
       setNewPassword('');
+      onRecoveryComplete?.();
     } catch (err: any) {
       showToast(err?.message || 'No se pudo restablecer la contraseña', 'error');
     } finally {
@@ -363,6 +429,19 @@ export function LoginView() {
                     'Iniciar Sesión'
                   )}
                 </Button>
+
+                <div className="flex items-center justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRegError('');
+                      setRegisterOpen(true);
+                    }}
+                    className="text-[12px] font-medium text-signal-teal hover:text-paper transition-colors"
+                  >
+                    ¿No tienes cuenta? Crear cuenta
+                  </button>
+                </div>
               </form>
 
               {/* Quick Evaluation Profiles (Development / Demo Environment Only) */}
@@ -541,6 +620,65 @@ export function LoginView() {
           )}
         </motion.div>
       </div>
+
+      {/* Public Registration Modal */}
+      <Modal
+        open={registerOpen}
+        onClose={() => setRegisterOpen(false)}
+        title="Crear cuenta"
+        description="Regístrate en Agile Velocity con rol estándar (USER)."
+        size="md"
+      >
+        <form onSubmit={handleRegister} className="space-y-4">
+          <Input
+            label="Nombre completo"
+            required
+            minLength={3}
+            value={regName}
+            onChange={(e) => setRegName(e.target.value)}
+            placeholder="Ej. Ana García"
+          />
+          <Input
+            label="Correo electrónico"
+            type="email"
+            required
+            value={regEmail}
+            onChange={(e) => setRegEmail(e.target.value)}
+            placeholder="ana@correo.com"
+          />
+          <Input
+            label="Contraseña (mín. 8 caracteres)"
+            type="password"
+            required
+            minLength={8}
+            value={regPassword}
+            onChange={(e) => setRegPassword(e.target.value)}
+            placeholder="••••••••"
+          />
+          <Input
+            label="Confirmar contraseña"
+            type="password"
+            required
+            minLength={8}
+            value={regConfirmPassword}
+            onChange={(e) => setRegConfirmPassword(e.target.value)}
+            placeholder="••••••••"
+          />
+          {regError && (
+            <div className="px-3 py-2 rounded-inputs bg-coral-red/15 border border-coral-red/30 text-[12px] text-coral-red">
+              {regError}
+            </div>
+          )}
+          <div className="flex justify-end gap-2.5 pt-2 border-t border-graphite/70">
+            <Button type="button" variant="ghost" onClick={() => setRegisterOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" loading={regLoading}>
+              Crear cuenta
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </main>
   );
 }

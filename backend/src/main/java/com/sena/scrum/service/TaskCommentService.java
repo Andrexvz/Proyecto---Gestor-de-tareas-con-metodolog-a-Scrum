@@ -10,7 +10,7 @@ import com.sena.scrum.model.enums.ScrumRole;
 import com.sena.scrum.repository.ProjectMembershipRepository;
 import com.sena.scrum.repository.TaskCommentRepository;
 import com.sena.scrum.repository.TaskRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,15 +20,36 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class TaskCommentService {
 
     private final ProjectAuthorizationService authorization;
 
     private final TaskCommentRepository commentRepository;
     private final TaskRepository taskRepository;
-    private final ProjectMembershipRepository membershipRepository;
     private final AuditLogService auditLogService;
+
+    @Autowired
+    public TaskCommentService(
+            ProjectAuthorizationService authorization,
+            TaskCommentRepository commentRepository,
+            TaskRepository taskRepository,
+            AuditLogService auditLogService
+    ) {
+        this.authorization = authorization;
+        this.commentRepository = commentRepository;
+        this.taskRepository = taskRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    public TaskCommentService(
+            ProjectAuthorizationService authorization,
+            TaskCommentRepository commentRepository,
+            TaskRepository taskRepository,
+            ProjectMembershipRepository ignoredMembershipRepository,
+            AuditLogService auditLogService
+    ) {
+        this(authorization, commentRepository, taskRepository, auditLogService);
+    }
 
     @Transactional(readOnly = true)
     public List<TaskCommentResponse> getCommentsByTask(Long taskId, User currentUser) {

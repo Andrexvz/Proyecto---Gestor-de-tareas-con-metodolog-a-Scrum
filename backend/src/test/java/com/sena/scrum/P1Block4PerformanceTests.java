@@ -55,7 +55,6 @@ class P1Block4PerformanceTests {
 
     private User actor;
     private Project ownProject;
-    private Project foreignProject;
 
     @BeforeEach
     void setUp() {
@@ -65,7 +64,6 @@ class P1Block4PerformanceTests {
         when(users.findByEmail("dev@sena.edu.co")).thenReturn(Optional.of(actor));
 
         ownProject = Project.builder().id(1L).code("OWN").name("Own Project").build();
-        foreignProject = Project.builder().id(2L).code("EXT").name("Foreign Project").build();
 
         ProjectMembership m = ProjectMembership.builder()
                 .id(100L).project(ownProject).user(actor).scrumRole(ScrumRole.DEVELOPER).build();

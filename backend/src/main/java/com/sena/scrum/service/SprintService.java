@@ -15,7 +15,7 @@ import com.sena.scrum.model.enums.SprintStatus;
 import com.sena.scrum.repository.ProjectMembershipRepository;
 import com.sena.scrum.repository.SprintRepository;
 import com.sena.scrum.repository.UserStoryRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +27,6 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class SprintService {
 
     private final ProjectAuthorizationService authorization;
@@ -35,8 +34,33 @@ public class SprintService {
     private final SprintRepository sprintRepository;
     private final ProjectService projectService;
     private final UserStoryRepository userStoryRepository;
-    private final ProjectMembershipRepository membershipRepository;
     private final AuditLogService auditLogService;
+
+    @Autowired
+    public SprintService(
+            ProjectAuthorizationService authorization,
+            SprintRepository sprintRepository,
+            ProjectService projectService,
+            UserStoryRepository userStoryRepository,
+            AuditLogService auditLogService
+    ) {
+        this.authorization = authorization;
+        this.sprintRepository = sprintRepository;
+        this.projectService = projectService;
+        this.userStoryRepository = userStoryRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    public SprintService(
+            ProjectAuthorizationService authorization,
+            SprintRepository sprintRepository,
+            ProjectService projectService,
+            UserStoryRepository userStoryRepository,
+            ProjectMembershipRepository ignoredMembershipRepository,
+            AuditLogService auditLogService
+    ) {
+        this(authorization, sprintRepository, projectService, userStoryRepository, auditLogService);
+    }
 
     @Transactional(readOnly = true)
     public List<SprintResponse> getSprintsByProject(Long projectId) {

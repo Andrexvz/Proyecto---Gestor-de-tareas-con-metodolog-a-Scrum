@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { GoogleGenAI, Type } from '@google/genai';
@@ -1170,6 +1172,30 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
+    const gzipCache = new Map<string, Buffer>();
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || !req.headers['accept-encoding']?.includes('gzip')) {
+        return next();
+      }
+      const ext = path.extname(req.path);
+      if (!['.js', '.css', '.svg'].includes(ext)) {
+        return next();
+      }
+      const fullPath = path.join(distPath, req.path);
+      if (!fullPath.startsWith(distPath) || !fs.existsSync(fullPath)) {
+        return next();
+      }
+      let gz = gzipCache.get(fullPath);
+      if (!gz) {
+        gz = zlib.gzipSync(fs.readFileSync(fullPath));
+        gzipCache.set(fullPath, gz);
+      }
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.type(ext === '.js' ? 'application/javascript' : ext === '.css' ? 'text/css' : 'image/svg+xml');
+      return res.send(gz);
+    });
     app.use(
       express.static(distPath, {
         maxAge: '1y',

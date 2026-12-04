@@ -62,6 +62,9 @@ function parseLocation(): { route: ActiveRoute; projectId: number | null } {
 }
 
 function WorkspaceApp() {
+  const [recoveryLinkOpen, setRecoveryLinkOpen] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).has('reset-token')
+  );
   const { user, loading: authLoading } = useAuth();
   const { showToast } = useToast();
   const shouldReduceMotion = useReducedMotion();
@@ -218,7 +221,7 @@ function WorkspaceApp() {
 
   // Sync URL and reset stale state on login/logout/user switch
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || recoveryLinkOpen) return;
     if (!user) {
       loadedUserIdRef.current = null;
       loadedWorkspaceProjectIdRef.current = null;
@@ -252,7 +255,7 @@ function WorkspaceApp() {
       setEpics([]);
       loadDashboardData();
     }
-  }, [user, authLoading, loadDashboardData]);
+  }, [user, authLoading, recoveryLinkOpen, loadDashboardData]);
 
   useEffect(() => {
     if (!user || !selectedProjectId || route === 'dashboard' || route === 'my-work') {
@@ -293,8 +296,8 @@ function WorkspaceApp() {
     );
   }
 
-  if (!user) {
-    return <LoginView />;
+  if (!user || recoveryLinkOpen) {
+    return <LoginView onRecoveryComplete={() => setRecoveryLinkOpen(false)} />;
   }
 
   const currentProject =

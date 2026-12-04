@@ -25,3 +25,4 @@ backend/target/
 .settings/
 
 .p0-verification/
+test-results/
