@@ -21,6 +21,10 @@ public class UserStoryRequest {
 
     private Long epicId; // Opcional (vincular a Épica)
 
+    private boolean epicIdSet;
+    public void setEpicId(Long value) { this.epicId = value; this.epicIdSet = true; }
+    public boolean isEpicIdSet() { return epicIdSet || epicId != null; }
+
     private Long sprintId; // Opcional (null = Product Backlog)
 
     private String code;
@@ -46,13 +50,10 @@ public class UserStoryRequest {
         }
     }
 
-    @Builder.Default
-    private StoryPriority priority = StoryPriority.MEDIUM;
+    private StoryPriority priority;
 
     @Min(value = 0, message = "Los Story Points deben ser al menos 0")
-    @Builder.Default
-    private Integer storyPoints = 1;
+    private Integer storyPoints;
 
-    @Builder.Default
-    private Boolean isCompleted = false;
+    private Boolean isCompleted;
 }

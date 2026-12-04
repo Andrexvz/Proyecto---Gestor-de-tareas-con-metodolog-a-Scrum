@@ -40,7 +40,7 @@ public class SprintController {
     }
 
     @PostMapping({"/api/v1/sprints", "/api/v1/projects/{projectId}/sprints"})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Crear nuevo Sprint", description = "Crea un Sprint en estado PLANNED o ACTIVE (validando la regla de único sprint activo).")
     public ResponseEntity<Map<String, Object>> createSprint(
             @PathVariable(required = false) Long projectId,
@@ -48,21 +48,21 @@ public class SprintController {
     ) {
         if (projectId != null) {
             if (request.getProjectId() != null && !projectId.equals(request.getProjectId())) {
-                throw new IllegalArgumentException(
+                throw new com.sena.scrum.exception.BusinessRuleException(
                         "El ID del proyecto en la ruta (" + projectId + ") no coincide con el del cuerpo (" + request.getProjectId() + ")"
                 );
             }
             request.setProjectId(projectId);
         }
         if (request.getProjectId() == null || request.getProjectId() <= 0) {
-            throw new IllegalArgumentException("El ID del proyecto es requerido y debe ser mayor a cero");
+            throw new com.sena.scrum.exception.BusinessRuleException("El ID del proyecto es requerido y debe ser mayor a cero");
         }
         SprintResponse created = sprintService.createSprint(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("sprint", created));
     }
 
     @PostMapping("/api/v1/sprints/{id}/start")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Iniciar Sprint", description = "Activa el sprint seleccionado.")
     public ResponseEntity<Map<String, Object>> startSprint(@PathVariable Long id) {
         SprintResponse started = sprintService.startSprint(id);
@@ -86,7 +86,7 @@ public class SprintController {
     }
 
     @PutMapping("/api/v1/sprints/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Actualizar Sprint", description = "Modifica nombre, objetivo y fechas del Sprint.")
     public ResponseEntity<SprintResponse> updateSprint(
             @PathVariable Long id,
@@ -96,7 +96,7 @@ public class SprintController {
     }
 
     @PatchMapping("/api/v1/sprints/{id}/status")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Actualizar estado del Sprint", description = "Transiciona el estado (PLANNED -> ACTIVE -> COMPLETED). Valida único Sprint activo y retorna historias pendientes al Backlog al completar.")
     public ResponseEntity<SprintResponse> updateSprintStatus(
             @PathVariable Long id,
@@ -106,7 +106,7 @@ public class SprintController {
     }
 
     @DeleteMapping("/api/v1/sprints/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Eliminar Sprint", description = "Elimina un Sprint liberando sus historias asociadas al Product Backlog.")
     public ResponseEntity<Map<String, Object>> deleteSprint(@PathVariable Long id) {
         sprintService.deleteSprint(id);

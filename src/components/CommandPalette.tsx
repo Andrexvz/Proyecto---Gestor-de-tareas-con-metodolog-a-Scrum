@@ -15,6 +15,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { ProjectSummary } from '../types/scrum';
 import type { ActiveRoute } from './AppShell';
+import { useDialogA11y } from '../lib/useDialogA11y';
 
 interface CommandItem {
   id: string;
@@ -45,16 +46,15 @@ export function CommandPalette({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = useReducedMotion();
+
+  useDialogA11y({ open, onClose, dialogRef, initialFocusRef: inputRef });
 
   useEffect(() => {
     if (open) {
       setQuery('');
       setSelectedIndex(0);
-      const timer = setTimeout(() => {
-        inputRef.current?.focus();
-      }, 50);
-      return () => clearTimeout(timer);
     }
   }, [open]);
 
@@ -266,6 +266,8 @@ export function CommandPalette({
 
           {/* Modal Container */}
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             initial={
               shouldReduceMotion
                 ? { opacity: 0 }

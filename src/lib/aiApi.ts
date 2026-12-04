@@ -1,4 +1,4 @@
-import { apiFetch, getStoredToken } from './api';
+import { apiFetch, getStoredToken, handleUnauthorized, resolveApiUrl } from './api';
 import type {
   AiConversation,
   AiMemoryPreferences,
@@ -103,14 +103,17 @@ export async function uploadAiDocument(file: File): Promise<{ document: ParsedAi
   const token = getStoredToken();
   const form = new FormData();
   form.append('file', file);
-  const res = await fetch('/api/v1/ai/documents/parse', {
+  const res = await fetch(resolveApiUrl('/api/v1/ai/documents/parse'), {
     method: 'POST',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: form,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || 'No se pudo procesar el documento.');
+    if (res.status === 401) {
+      handleUnauthorized(data?.message || data?.error);
+    }
+    throw new Error(data?.error || data?.message || 'No se pudo procesar el documento.');
   }
   return data;
 }
@@ -180,7 +183,7 @@ export async function streamAiChat(
   };
 
   try {
-    const res = await fetch('/api/v1/ai/chat/stream', {
+    const res = await fetch(resolveApiUrl('/api/v1/ai/chat/stream'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -192,10 +195,18 @@ export async function streamAiChat(
 
     if (!res.ok || !res.body) {
       const errData = await res.json().catch(() => ({}));
+      const errMsg = errData?.error || errData?.message;
+      if (res.status === 401) {
+        handleUnauthorized(errMsg);
+      }
       terminalEventSent = true;
       callbacks.onError({
-        message: errData?.error || `Error HTTP ${res.status} al conectar con Agile Velocity AI.`,
-        code: errData?.code,
+        message:
+          errMsg ||
+          (res.status === 401
+            ? 'Tu sesión ha expirado. Por favor, ingresa nuevamente.'
+            : `Error HTTP ${res.status} al conectar con Agile Velocity AI.`),
+        code: errData?.code || (res.status === 401 ? 'AI_UNAUTHORIZED' : undefined),
       });
       return;
     }

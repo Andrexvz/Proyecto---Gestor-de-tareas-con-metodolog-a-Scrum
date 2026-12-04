@@ -104,7 +104,7 @@ test('Vistas Principales (Etapa 3) - Suite Automatizada', async (t) => {
     );
 
     assert.ok(html.includes('Dashboard de Proyectos Scrum'), 'Debe renderizar el título del Dashboard');
-    assert.ok(html.includes('Proyectos Activos'), 'Debe incluir la tarjeta de estadística de proyectos');
+    assert.ok(html.includes('Proyectos con Sprint activo'), 'Debe incluir la tarjeta de estadística de proyectos');
     assert.ok(html.includes('Sprints en Curso'), 'Debe incluir la tarjeta de estadística de Sprints');
     assert.ok(html.includes('Historias de Usuario'), 'Debe incluir la estadística de historias');
     assert.ok(html.includes('Entrega de Puntos'), 'Debe incluir la estadística de Story Points');

@@ -7,7 +7,7 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -45,7 +45,7 @@ export function AuthProvider({
 }) {
   const [user, setUser] = useState<User | null>(() => {
     if (initialUser) return initialUser;
-    return safeGetCachedUser();
+    return getStoredToken() ? safeGetCachedUser() : null;
   });
   const [loading, setLoading] = useState<boolean>(() => {
     const token = getStoredToken();
@@ -70,10 +70,12 @@ export function AuthProvider({
     }
     apiFetch<{ user: User }>('/api/v1/auth/me', { skipAuthRedirect: true })
       .then((res) => {
+        if (getStoredToken() !== token) return;
         setUser(res.user);
         safeSetCachedUser(res.user);
       })
       .catch(() => {
+        if (getStoredToken() !== token) return;
         setStoredToken(null);
         safeSetCachedUser(null);
         setUser(null);
@@ -96,11 +98,44 @@ export function AuthProvider({
     [showToast]
   );
 
-  const logout = useCallback(() => {
-    setStoredToken(null);
-    safeSetCachedUser(null);
-    setUser(null);
-  }, []);
+  const logout = useCallback(async () => {
+    try {
+      if (getStoredToken()) {
+        await apiFetch('/api/v1/auth/logout', { method: 'POST', skipAuthRedirect: true });
+      }
+    } catch {
+      showToast('La sesión local se cerró, pero no se pudo confirmar la revocación en el servidor.', 'warning');
+    } finally {
+      setStoredToken(null);
+      safeSetCachedUser(null);
+      setUser(null);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return;
+    try {
+      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const { exp } = JSON.parse(atob(payload));
+      if (typeof exp !== 'number') throw new Error('Invalid session');
+      const expire = () => {
+        if (getStoredToken() !== token) return;
+        setStoredToken(null);
+        safeSetCachedUser(null);
+        setUser(null);
+        showToast('Tu sesión ha expirado. Por favor, ingresa nuevamente.', 'warning');
+      };
+      const remaining = exp * 1000 - Date.now();
+      if (remaining <= 0) { expire(); return; }
+      const timer = window.setTimeout(expire, Math.min(remaining, 2147483647));
+      return () => window.clearTimeout(timer);
+    } catch {
+      setStoredToken(null);
+      safeSetCachedUser(null);
+      setUser(null);
+    }
+  }, [user, showToast]);
 
   return (
     <AuthContext.Provider value={{ user, loading, login, logout }}>

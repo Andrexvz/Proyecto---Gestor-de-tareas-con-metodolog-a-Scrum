@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.OffsetDateTime;
 import java.util.HashMap;
@@ -62,7 +63,7 @@ public class GlobalExceptionHandler {
         body.put("timestamp", OffsetDateTime.now());
         body.put("status", HttpStatus.BAD_REQUEST.value());
         body.put("error", "Parámetro inválido");
-        body.put("message", ex.getMessage());
+        body.put("message", "Revise los parámetros enviados en la solicitud");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
@@ -111,14 +112,23 @@ public class GlobalExceptionHandler {
         Map<String, Object> body = new HashMap<>();
         body.put("timestamp", OffsetDateTime.now());
         body.put("status", ex.getStatusCode().value());
-        body.put("error", ex.getReason() != null ? ex.getReason() : "Error en la solicitud");
-        body.put("message", ex.getReason());
+        String message = ex.getStatusCode().is5xxServerError()
+                ? "El servicio no pudo completar la solicitud"
+                : (ex.getReason() != null ? ex.getReason() : "Error en la solicitud");
+        body.put("error", message);
+        body.put("message", message);
         return ResponseEntity.status(ex.getStatusCode()).body(body);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleUploadLimit(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of(
+                "status", 413, "error", "El archivo supera el tamaño permitido"));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(Exception ex) {
-        log.error("Excepción no controlada en el servidor: ", ex);
+        log.error("Excepción no controlada de tipo {}", ex.getClass().getSimpleName());
         Map<String, Object> body = new HashMap<>();
         body.put("timestamp", OffsetDateTime.now());
         body.put("status", HttpStatus.INTERNAL_SERVER_ERROR.value());

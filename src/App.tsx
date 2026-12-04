@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState, Suspense, lazy } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, Suspense, lazy } from 'react';
 import { Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -62,6 +62,9 @@ function parseLocation(): { route: ActiveRoute; projectId: number | null } {
 }
 
 function WorkspaceApp() {
+  const [recoveryLinkOpen, setRecoveryLinkOpen] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).has('reset-token')
+  );
   const { user, loading: authLoading } = useAuth();
   const { showToast } = useToast();
   const shouldReduceMotion = useReducedMotion();
@@ -83,6 +86,9 @@ function WorkspaceApp() {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [metrics, setMetrics] = useState<SprintMetricRow[]>([]);
   const [epics, setEpics] = useState<Epic[]>([]);
+  const loadedWorkspaceProjectIdRef = useRef<number | null>(null);
+  const activeWorkspaceRequestRef = useRef<number>(0);
+  const loadedUserIdRef = useRef<number | null>(null);
 
   // Story Modal & Command Palette
   const [storyModalOpen, setStoryModalOpen] = useState(false);
@@ -175,25 +181,24 @@ function WorkspaceApp() {
   const loadProjectWorkspace = useCallback(
     async (projectId: number) => {
       if (!user) return;
+      const requestId = ++activeWorkspaceRequestRef.current;
       setWorkspaceLoading(true);
       try {
-        const [wsRes, notifRes] = await Promise.all([
-          apiFetch<{
-            project: ProjectSummary;
-            sprints: Sprint[];
-            stories: UserStory[];
-            tasks: TaskItem[];
-            metrics: SprintMetricRow[];
-            epics: Epic[];
-          }>(`/api/v1/projects/${projectId}/workspace`),
-          apiFetch<{ notifications: AppNotification[] }>('/api/v1/notifications'),
-        ]);
+        const wsRes = await apiFetch<{
+          project: ProjectSummary;
+          sprints: Sprint[];
+          stories: UserStory[];
+          tasks: TaskItem[];
+          metrics: SprintMetricRow[];
+          epics: Epic[];
+        }>(`/api/v1/projects/${projectId}/workspace`);
+        if (activeWorkspaceRequestRef.current !== requestId) return;
+        loadedWorkspaceProjectIdRef.current = projectId;
         setSprints(wsRes.sprints);
         setStories(wsRes.stories);
         setTasks(wsRes.tasks);
         setMetrics(wsRes.metrics);
         setEpics(wsRes.epics || []);
-        setNotifications(notifRes.notifications);
         setProjects((prev) => {
           const idx = prev.findIndex((p) => p.id === wsRes.project.id);
           if (idx === -1) return [...prev, wsRes.project];
@@ -202,19 +207,33 @@ function WorkspaceApp() {
           return copy;
         });
       } catch (err: any) {
+        if (activeWorkspaceRequestRef.current !== requestId) return;
         showToast(err?.message || 'Error al cargar el proyecto', 'error');
         navigate('dashboard');
       } finally {
-        setWorkspaceLoading(false);
+        if (activeWorkspaceRequestRef.current === requestId) {
+          setWorkspaceLoading(false);
+        }
       }
     },
     [user, showToast, navigate]
   );
 
-  // Sync URL on login/logout
+  // Sync URL and reset stale state on login/logout/user switch
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || recoveryLinkOpen) return;
     if (!user) {
+      loadedUserIdRef.current = null;
+      loadedWorkspaceProjectIdRef.current = null;
+      activeWorkspaceRequestRef.current += 1;
+      setProjects([]);
+      setUsers([]);
+      setNotifications([]);
+      setSprints([]);
+      setStories([]);
+      setTasks([]);
+      setMetrics([]);
+      setEpics([]);
       if (window.location.pathname !== '/login') {
         window.history.replaceState({}, '', '/login');
       }
@@ -225,13 +244,32 @@ function WorkspaceApp() {
       window.history.replaceState({}, '', '/dashboard');
       setRoute('dashboard');
     }
-    loadDashboardData();
-  }, [user, authLoading, loadDashboardData]);
+    if (loadedUserIdRef.current !== user.id) {
+      loadedUserIdRef.current = user.id;
+      loadedWorkspaceProjectIdRef.current = null;
+      activeWorkspaceRequestRef.current += 1;
+      setSprints([]);
+      setStories([]);
+      setTasks([]);
+      setMetrics([]);
+      setEpics([]);
+      loadDashboardData();
+    }
+  }, [user, authLoading, recoveryLinkOpen, loadDashboardData]);
 
   useEffect(() => {
-    if (user && selectedProjectId && route !== 'dashboard') {
-      loadProjectWorkspace(selectedProjectId);
+    if (!user || !selectedProjectId || route === 'dashboard' || route === 'my-work') {
+      return;
     }
+    if (loadedWorkspaceProjectIdRef.current === selectedProjectId) {
+      return;
+    }
+    setSprints([]);
+    setStories([]);
+    setTasks([]);
+    setMetrics([]);
+    setEpics([]);
+    loadProjectWorkspace(selectedProjectId);
   }, [user, selectedProjectId, route, loadProjectWorkspace]);
 
   const handleMarkNotificationsRead = async (notificationId?: number) => {
@@ -244,8 +282,8 @@ function WorkspaceApp() {
         }
       );
       setNotifications(res.notifications);
-    } catch {
-      // ignore silently
+    } catch (err: any) {
+      showToast(err?.message || "No se pudieron actualizar las notificaciones", "error");
     }
   };
 
@@ -258,8 +296,8 @@ function WorkspaceApp() {
     );
   }
 
-  if (!user) {
-    return <LoginView />;
+  if (!user || recoveryLinkOpen) {
+    return <LoginView onRecoveryComplete={() => setRecoveryLinkOpen(false)} />;
   }
 
   const currentProject =
@@ -276,9 +314,10 @@ function WorkspaceApp() {
     (currentProject.myRole === 'ADMIN' || currentProject.myRole === 'PRODUCT_OWNER');
 
   const refreshAll = async () => {
-    await loadDashboardData();
-    if (selectedProjectId && route !== 'dashboard') {
+    if (selectedProjectId && route !== 'dashboard' && route !== 'my-work') {
       await loadProjectWorkspace(selectedProjectId);
+    } else {
+      await loadDashboardData();
     }
   };
 

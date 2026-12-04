@@ -51,6 +51,6 @@ public class NotificationController {
             notificationId = Long.valueOf(String.valueOf(body.get("notificationId")));
         }
         notificationService.markAsRead(currentUser.getId(), notificationId);
-        return ResponseEntity.ok(Map.of("success", true));
+        return ResponseEntity.ok(Map.of("success", true, "notifications", notificationService.getNotificationsByUser(currentUser.getId())));
     }
 }

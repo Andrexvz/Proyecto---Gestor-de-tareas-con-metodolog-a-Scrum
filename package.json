@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test test/tasks.test.ts test/ui-components.test.ts test/navigation.test.ts test/stage3-views.test.ts test/stage4-sprints-metrics.test.ts test/stage5-login-onboarding.test.ts test/stage6-audit-stabilization.test.ts test/stage7-production-readiness.test.ts test/metrics-audit.test.ts test/my-work-and-role-dashboard.test.ts test/epics-and-impediments.test.ts test/stage8-comments-closure-audit.test.ts test/e2e-full-integration.test.ts test/ai-copilot-integration.test.ts"
+    "test": "tsx --test test/real-metrics.test.ts test/tasks.test.ts test/ui-components.test.ts test/navigation.test.ts test/stage3-views.test.ts test/stage4-sprints-metrics.test.ts test/stage5-login-onboarding.test.ts test/stage6-audit-stabilization.test.ts test/stage7-production-readiness.test.ts test/metrics-audit.test.ts test/my-work-and-role-dashboard.test.ts test/epics-and-impediments.test.ts test/stage8-comments-closure-audit.test.ts test/e2e-full-integration.test.ts test/ai-copilot-integration.test.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -33,14 +33,17 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "lighthouse": "^13.7.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "^7.0.2"
   }
 }

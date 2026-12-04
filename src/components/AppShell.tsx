@@ -672,7 +672,7 @@ export function AppShell({
               >
                 <Bell className="w-4 h-4 transition-transform hover:scale-105" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-pills bg-coral-red text-paper font-mono text-[10px] font-bold flex items-center justify-center shadow-[0_0_8px_#F43F5E] animate-pulse">
+                  <span aria-hidden="true" className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-pills bg-coral-red text-paper font-mono text-[10px] font-bold flex items-center justify-center shadow-[0_0_8px_#F43F5E] animate-pulse">
                     {unreadCount}
                   </span>
                 )}

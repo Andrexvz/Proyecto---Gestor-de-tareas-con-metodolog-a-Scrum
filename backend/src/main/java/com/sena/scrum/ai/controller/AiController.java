@@ -13,6 +13,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
+import jakarta.annotation.PreDestroy;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -21,7 +28,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @RestController
@@ -38,7 +44,11 @@ public class AiController {
     private final AiDocumentService documentService;
     private final AiActionConfirmationService confirmationService;
 
-    private final ExecutorService streamExecutor = Executors.newCachedThreadPool();
+    private final ExecutorService streamExecutor = new DelegatingSecurityContextExecutorService(
+            new ThreadPoolExecutor(2, 4, 60L, TimeUnit.SECONDS, new ArrayBlockingQueue<>(16)));
+
+    @PreDestroy
+    void stopStreams() { streamExecutor.shutdownNow(); }
 
     private User requireUser(Authentication auth) {
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
@@ -55,7 +65,7 @@ public class AiController {
 
     @PostMapping("/chat")
     @Operation(summary = "Chat síncrono con Agile Velocity AI")
-    public ResponseEntity<?> chat(@RequestBody ChatRequest req, Authentication auth) {
+    public ResponseEntity<?> chat(@Valid @RequestBody ChatRequest req, Authentication auth) {
         User user = requireUser(auth);
         if (req.getPrompt() == null || req.getPrompt().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "El mensaje no puede estar vacío."));
@@ -73,7 +83,7 @@ public class AiController {
 
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "Chat en streaming SSE con Agile Velocity AI")
-    public SseEmitter streamChat(@RequestBody ChatRequest req, Authentication auth) {
+    public SseEmitter streamChat(@Valid @RequestBody ChatRequest req, Authentication auth) {
         User user = requireUser(auth);
         SseEmitter emitter = new SseEmitter(180_000L);
         AtomicBoolean emitterClosed = new AtomicBoolean(false);
@@ -263,7 +273,7 @@ public class AiController {
     }
 
     @PostMapping("/assist/tasks")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER', 'SCRUM_MASTER', 'DEVELOPER')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<?> assistTasks(@RequestBody Map<String, Object> body, Authentication auth) {
         User user = requireUser(auth);
         try {
@@ -298,7 +308,9 @@ public class AiController {
         private Long projectId;
         private String currentScreen;
         private AiMode mode = AiMode.AUTO;
+        @Size(max = 8000)
         private String prompt;
+        @Size(max = 20000)
         private String attachmentContext;
         private boolean temporary;
     }

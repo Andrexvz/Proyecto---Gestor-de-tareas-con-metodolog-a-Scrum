@@ -6,6 +6,7 @@ import com.sena.scrum.model.dto.EpicResponse;
 import com.sena.scrum.model.entity.Epic;
 import com.sena.scrum.model.entity.Project;
 import com.sena.scrum.model.entity.UserStory;
+import com.sena.scrum.model.enums.ScrumRole;
 import com.sena.scrum.repository.EpicRepository;
 import com.sena.scrum.repository.ProjectRepository;
 import com.sena.scrum.repository.UserStoryRepository;
@@ -22,12 +23,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class EpicService {
 
+    private final ProjectAuthorizationService authorization;
+
     private final EpicRepository epicRepository;
     private final ProjectRepository projectRepository;
     private final UserStoryRepository userStoryRepository;
 
     @Transactional(readOnly = true)
     public List<EpicResponse> getEpicsByProject(Long projectId) {
+        authorization.requireRead(projectId);
         return epicRepository.findByProjectId(projectId).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
@@ -37,11 +41,13 @@ public class EpicService {
     public EpicResponse getEpicById(Long id) {
         Epic epic = epicRepository.findById(Objects.requireNonNull(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Épica no encontrada con id: " + id));
+        authorization.requireRead(epic.getProject().getId());
         return toResponse(epic);
     }
 
     @Transactional
     public EpicResponse createEpic(Long projectId, EpicRequest request) {
+        authorization.requireRoles(projectId, ScrumRole.SCRUM_MASTER, ScrumRole.PRODUCT_OWNER);
         Project project = projectRepository.findById(Objects.requireNonNull(projectId))
                 .orElseThrow(() -> new ResourceNotFoundException("Proyecto no encontrado con id: " + projectId));
 
@@ -65,6 +71,7 @@ public class EpicService {
         Epic epic = epicRepository.findById(Objects.requireNonNull(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Épica no encontrada con id: " + id));
 
+        authorization.requireRoles(epic.getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.PRODUCT_OWNER);
         if (request.getName() != null && !request.getName().isBlank()) {
             epic.setName(request.getName().trim());
         }
@@ -83,6 +90,7 @@ public class EpicService {
         Epic epic = epicRepository.findById(Objects.requireNonNull(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Épica no encontrada con id: " + id));
 
+        authorization.requireRoles(epic.getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.PRODUCT_OWNER);
         // Desvincular historias sin borrarlas (RF3)
         List<UserStory> linkedStories = userStoryRepository.findByEpicId(id);
         for (UserStory story : linkedStories) {

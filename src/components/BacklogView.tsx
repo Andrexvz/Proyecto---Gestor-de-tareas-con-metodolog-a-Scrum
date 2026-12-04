@@ -596,7 +596,7 @@ export function BacklogView({
                       value={story.storyPoints}
                       onChange={(e) => handleQuickEstimate(story.id, Number(e.target.value))}
                       aria-label="Story Points"
-                      className="px-2.5 py-1 bg-obsidian border border-graphite rounded-inputs font-mono tabular-nums text-[12px] text-iris-violet font-semibold focus:outline-none focus:border-iris-violet shadow-subtle cursor-pointer"
+                      className="px-2.5 py-1 bg-obsidian border border-graphite rounded-inputs font-mono tabular-nums text-[12px] text-lavender font-semibold focus:outline-none focus:border-iris-violet shadow-subtle cursor-pointer"
                     >
                       {[0, 1, 2, 3, 5, 8, 13, 21].map((pt) => (
                         <option key={pt} value={pt}>

@@ -81,7 +81,6 @@ public class AiUsageService {
                         "AI_USER_RATE_LIMIT"
                 );
             }
-            window.addLast(now);
         }
 
         // 3. Daily token budget check
@@ -111,6 +110,10 @@ public class AiUsageService {
             Thread.currentThread().interrupt();
             concurrent.decrementAndGet();
             throw new AiProviderException("Solicitud interrumpida mientras esperaba turno de IA.", 503, "AI_INTERRUPTED");
+        }
+
+        synchronized (window) {
+            window.addLast(now);
         }
     }
 

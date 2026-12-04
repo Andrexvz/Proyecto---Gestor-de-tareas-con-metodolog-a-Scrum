@@ -1,7 +1,8 @@
-import React, { useEffect, useId } from 'react';
+import React, { useId, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useDialogA11y } from '../../lib/useDialogA11y';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -34,30 +35,9 @@ export function Modal({
   const titleId = `${generatedId}-title`;
   const descId = `${generatedId}-desc`;
   const shouldReduceMotion = useReducedMotion();
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  // Escape key listener
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
-
-  // Lock body scroll when modal is open
-  useEffect(() => {
-    if (open) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.overflow = originalOverflow;
-      };
-    }
-  }, [open]);
+  useDialogA11y({ open, onClose, dialogRef });
 
   const sizeClasses: Record<ModalSize, string> = {
     sm: 'max-w-md',
@@ -100,6 +80,8 @@ export function Modal({
 
           {/* Dialog Container */}
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             key="modal-content"
             role="dialog"
             aria-modal="true"
@@ -149,11 +131,11 @@ export function Modal({
             )}
 
             {/* Body */}
-            <div className="px-6 py-5 max-h-[75vh] overflow-y-auto">{children}</div>
+            <div className="px-4 sm:px-6 py-4 sm:py-5 max-h-[72vh] overflow-y-auto">{children}</div>
 
             {/* Footer */}
             {footer && (
-              <div className="px-6 py-3.5 border-t border-graphite/70 flex items-center justify-end gap-2.5 bg-carbon/40">
+              <div className="px-4 sm:px-6 py-3.5 border-t border-graphite/70 flex flex-wrap items-center justify-end gap-2.5 bg-carbon/40">
                 {footer}
               </div>
             )}

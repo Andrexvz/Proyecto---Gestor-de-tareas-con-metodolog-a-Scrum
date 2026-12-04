@@ -50,7 +50,7 @@ public class UserController {
     @PreAuthorize("hasRole('ADMINISTRADOR')")
     @Operation(summary = "Registrar nuevo usuario desde panel administrativo", description = "Permite al Administrador registrar nuevos colaboradores.")
     public ResponseEntity<Map<String, Object>> createUserAdmin(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("user", authService.register(request)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("user", authService.createUserByAdmin(request)));
     }
 
     @GetMapping("/api/v1/users/me/tasks")

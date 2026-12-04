@@ -17,10 +17,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class NotificationService {
 
+    private final ProjectAuthorizationService authorization;
+
     private final NotificationRepository notificationRepository;
 
     @Transactional(readOnly = true)
     public List<NotificationResponse> getNotificationsByUser(Long userId) {
+        authorization.requireSelf(userId);
         return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
@@ -28,6 +31,7 @@ public class NotificationService {
 
     @Transactional
     public void markAsRead(Long userId, Long notificationId) {
+        authorization.requireSelf(userId);
         if (notificationId != null) {
             notificationRepository.findById(Objects.requireNonNull(notificationId)).ifPresent(n -> {
                 if (n.getUser() != null && n.getUser().getId().equals(userId)) {

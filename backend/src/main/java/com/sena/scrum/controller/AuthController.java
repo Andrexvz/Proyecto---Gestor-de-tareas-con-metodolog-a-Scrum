@@ -21,6 +21,7 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.sena.scrum.service.PasswordRecoveryRequests recoveryRequests;
 
     @PostMapping("/login")
     @Operation(summary = "Iniciar sesión", description = "Autentica credenciales y genera un token JWT con vigencia de 24 horas y los roles del usuario.")
@@ -31,6 +32,7 @@ public class AuthController {
                 "email", auth.getEmail(),
                 "fullName", auth.getFullName(),
                 "role", auth.getRole(),
+                "globalRole", auth.getGlobalRole(),
                 "title", auth.getTitle() != null ? auth.getTitle() : ""
         );
         return ResponseEntity.ok(Map.of(
@@ -63,15 +65,24 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
     }
 
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestHeader("Authorization") String authorization) {
+        authService.logout(authorization.substring(7));
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/forgot-password")
-    @Operation(summary = "Solicitar recuperación de contraseña (RF-16)", description = "Genera token criptográfico de 128-bit con validez de 15 minutos.")
-    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        return ResponseEntity.ok(authService.forgotPassword(request));
+    @Operation(summary = "Solicitar recuperación de contraseña (RF-16)", description = "Respuesta genérica. Si SMTP está habilitado, envía un token de 256 bits válido durante 15 minutos por correo.")
+    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+            jakarta.servlet.http.HttpServletRequest servletRequest) {
+        return ResponseEntity.accepted().body(recoveryRequests.submit(request, servletRequest.getRemoteAddr()));
     }
 
     @PostMapping("/reset-password")
     @Operation(summary = "Restablecer contraseña (RF-16)", description = "Actualiza la contraseña y revoca el token para uso único.")
-    public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+            jakarta.servlet.http.HttpServletRequest servletRequest) {
+        recoveryRequests.limitReset(servletRequest.getRemoteAddr());
         return ResponseEntity.ok(authService.resetPassword(request));
     }
 }
