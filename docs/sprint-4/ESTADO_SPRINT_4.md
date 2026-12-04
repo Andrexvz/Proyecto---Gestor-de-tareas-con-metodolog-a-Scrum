@@ -386,3 +386,63 @@ Ejecutar la suite completa de regresión de backend y frontend (incluyendo las s
 - **Dependencias**: `npm audit` con **0 vulnerabilidades** (`@playwright/test@1.65.2`, `@axe-core/playwright@4.14.1`, `lighthouse@13.7.0`), conservando `package.json` y `package-lock.json` sincronizados.
 - **Verificación técnica**: `tsc --noEmit` **PASS**, `vite build` **PASS**, **45/45** pruebas automatizadas P2/UI **PASS**, `git diff --check` **PASS**. Procesos temporales y `scrum_block4_isolated_20261203` detenidos.
 - **Checkpoint y respaldo**: commit local de P2 en `feature/sprint-4-usability-accessibility` y rama de respaldo `backup/sprint-4-p2-before-p3` (sin merges ni push). P2 permanece abierta hasta ejecutar `PROTOCOLO_PRUEBAS_USABILIDAD.md` con 5 personas reales.
+
+## P3 Bloque 1: Pruebas funcionales del backend y seguridad — 3 de diciembre de 2026
+
+- **Rama y base**: `feature/sprint-4-integral-testing` creada desde el checkpoint P2 `43bfcb9` (conservando `backup/sprint-4-p2-before-p3` y todos los respaldos previos; sin merges, push ni inicio del bloque 2 de P3).
+- **Entorno aislado**: pruebas ejecutadas con `scrum_block4_isolated_20261203` (PostgreSQL 15 en `127.0.0.1:55434`, `USE_LOCAL_STORE=false`, `scrum_task_db` detenido e intacto), con credenciales efímeras y cuentas de prueba exclusivas. Contenedor detenido al cierre (`docker ps` vacío).
+- **Cobertura añadida (`backend/src/test/java/com/sena/scrum/P3FunctionalSecurityPostgresTests.java`)**:
+  - `fullHttpSecurityAndIsolationSuite`: HTTP real (`MockMvc` + Spring Security + JWT + PostgreSQL 15) para `401` sin token, prevención de escalamiento de privilegios en `/auth/register`, `401` en login inválido, `/auth/forgot-password` genérico sin fuga de token, preflight CORS (`http://localhost:5173` vs origen no confiable), protección de `/api/v1/users` (`403` para `ROLE_USER`, `201` para `ADMIN`, sin `passwordHash`), rechazo de JWT manipulado/expirado/revocado tras `logout`, y aislamiento entre proyectos / IDOR (`403` en workspace ajeno y `DELETE` prohibido para `DEV`).
+  - `fullScrumLifecycleHttpOnPostgres`: ciclo E2E completo vía HTTP sobre PostgreSQL para proyectos, membresías (`PO`, `SM`, `DEV`), épicas (CRUD + desvinculación preservando historias), historias y backlog (incluyendo validación `400`), sprints (crear, asignar, iniciar, regla de único sprint activo, cerrar con `plannedPoints=8`/`deliveredPoints=5`), tareas y transiciones Kanban (`TODO -> IN_PROGRESS -> TESTING -> DONE`), eliminación (`200 {"ok":true}`), comentarios, impedimentos (`403` al resolver como `DEV`, `200 RESOLVED` como `SM`), notificaciones y `me/tasks`, métricas reales del workspace y bitácora de auditoría (`403` `DEV`, `200` `SM`).
+- **Verificación (ECC Verification Loop) y JaCoCo 0.8.12**:
+  - Suite Maven + PostgreSQL aislado (`P3FunctionalSecurityPostgresTests`, `P1Block4PostgresTests`, `AuthSecurityTests`, `JwtSecurityTests`, `ProjectAuthorizationTests`, `P1ContractTests`, `P1CoherenceTests`, `AiModuleTests`, `P1Block4PerformanceTests`, `ScrumBackendApplicationTests`): **69/69 PASS** (`0` fallos, `0` errores, `0` omitidas en la corrida).
+  - Diferenciación explícita documentada en [MATRIZ_PRUEBAS_FUNCIONALES.md](MATRIZ_PRUEBAS_FUNCIONALES.md): `66` unitarias/Mockito + `3` integración PostgreSQL 15 real (`MetricsPostgresTests` quedó fuera del filtro por usar `scrum_metrics_block3` en `:55433`; Gateway/TS/Playwright corresponden a P3 Bloque 2).
+  - Cobertura JaCoCo 0.8.12 (`185` clases): **47.62 %** líneas (`2135/4483`), **42.75 %** instrucciones (`14393/33670`), **24.74 %** ramas (`704/2846`), **52.62 %** métodos (`1226/2330`); núcleo funcional en `com.sena.scrum.service` **81.30 %** líneas (`1039/1278`) y `com.sena.scrum.config` **97.22 %** (`70/72`).
+- **Pendientes conservados**: validación formal del **SRS 2.0**, aceptación definitiva de **P0**, rotación real de secretos/demo, **SMTP real**, **IA real en producción**, aceptación del perfil `prod`, evaluación humana SUS con 5 participantes reales (P2), hallazgos residuales de a11y de P2 y **P3 Bloque 2** (Gateway, almacenamiento simulado, E2E navegador y regresión integral).
+- **Siguiente paso exacto**: revisar `docs/sprint-4/MATRIZ_PRUEBAS_FUNCIONALES.md` y los cambios de P3 Bloque 1 antes de iniciar **P3 Bloque 2**.
+
+## P3 Bloque 2: Pruebas E2E integrales — 3 de diciembre de 2026
+
+- **Entorno real aislado**: `scrum_block4_isolated_20261203` (`PostgreSQL 15`, `:55434`) + Spring Boot (`:8080`) + Gateway `--prod` sirviendo `dist/` (`:3000`, `USE_LOCAL_STORE=false`), con `scrum_task_db` detenido e intacto.
+- **Error real detectado y corregido**: en `src/components/KanbanView.tsx` (líneas 130–131), el badge `Bloqueada` desbordaba en tarjetas con impedimento activo e interceptaba clics sobre `Gestionar impedimentos`; corregido con `items-start` y `flex-wrap` + recompilación de `dist/`.
+- **Pruebas E2E en Microsoft Edge (`channel: 'msedge'`)**:
+  - `e2e-playwright/p3-e2e-integral.spec.ts` (nuevo): **6/6 PASS** (`37.3s`) cubriendo autenticación/sesión expirada/logout, registro de usuario/proyecto/miembros/métricas vacías, Backlog/épicas/Story Points/validación, Sprints/Kanban (drag-and-drop, teclado, impedimentos, confirmación/cancelación de borrado), Mi Trabajo/Auditoría/cierre de Sprint/métricas reales y RBAC en UI + backend (`403`).
+  - `e2e-playwright/p2-usability-a11y.spec.ts` (regresión P2): **3/3 PASS** (`5` viewports, focus trap/teclado y `axe-core` sin violaciones críticas).
+  - Evidencias en `.p0-verification/p3-block2-screenshots/` (`01-auth-invalid.png` a `09-audit-log.png`, sin credenciales ni tokens).
+- **Gateway y TypeScript**:
+  - `test/p0-security-gateway.test.ts`: **5/5 PASS** (sin fallback JSON en producción ni ante caída de upstream).
+  - `test/e2e-full-integration.test.ts`: **11/11 PASS** sobre PostgreSQL real.
+  - `test/ai-copilot-integration.test.ts`: **6/7 PASS** (`1` fallo condicional en prueba `7` por `503` al no haber API key externa de IA configurada en el entorno aislado; aserción conservada).
+  - `npm.cmd run lint` (`tsc --noEmit`) **PASS** y `npm.cmd run build` (`vite build`) **PASS** (`437 ms`).
+- **Cierre de entorno**: Spring Boot, Gateway y `scrum_block4_isolated_20261203` detenidos (`docker ps` vacío).
+- **Pendientes conservados**: cobertura JaCoCo global/IA, validación formal **SRS 2.0**, aceptación definitiva de **P0**, rotación real de secretos/demo, **SMTP real**, **IA real en producción**, aceptación del perfil `prod`, evaluación humana SUS con 5 participantes reales (P2) y hallazgos residuales de a11y de P2.
+- **Siguiente paso exacto**: revisar los resultados de P3 Bloque 2 y [MATRIZ_PRUEBAS_FUNCIONALES.md](MATRIZ_PRUEBAS_FUNCIONALES.md) antes de autorizar **P3 Bloque 3** / cierre de Sprint 4.
+
+## P3 Bloque 3: Inteligencia Artificial, Rendimiento y Estabilidad — 3 de diciembre de 2026
+
+- **Informe detallado**: [INFORME_PRUEBAS_IA_RENDIMIENTO.md](INFORME_PRUEBAS_IA_RENDIMIENTO.md).
+- **Proveedor IA (Ollama conservado)**: `qwen2.5:3b` (`1.8 GB`, rápido) y `qwen3:4b` (`2.33 GB`, razonamiento profundo). Decisión de IA en la nube diferida a P4.
+- **Resolución de prueba fallida y corrección detectada**:
+  - Causa raíz de `503 !== 200` en `test/ai-copilot-integration.test.ts` (prueba 7): `ollama serve` estaba apagado en `127.0.0.1:11434`. Al iniciarlo temporalmente con `AI_PROVIDER=ollama` y `OLLAMA_ENABLED=true`, la suite pasó **7/7 PASS** (`39.56 s`) sin modificar aserciones.
+  - Corregido en `backend/src/main/java/com/sena/scrum/ai/controller/AiController.java`: `POST /api/v1/ai/assist/tasks` cambiado de `@PreAuthorize("hasAnyRole(...)")` a `@PreAuthorize("isAuthenticated()")` para no bloquear con `403` a miembros `ROLE_USER` autorizados por `ProjectAuthorizationService`.
+- **Rendimiento controlado de Ollama (`i5-13420H · 24 GB DDR5 · Intel UHD`)**:
+  - `qwen2.5:3b`: **COLD** `TTFT=2077 ms`, `Total=3582 ms`, `19.02 tok/s`; **WARM** `TTFT=60 ms`, `Total=2134 ms`, `19.78 tok/s`.
+  - `qwen3:4b`: **COLD** `TTFT=4138 ms`, `Total=9868 ms`, `13.96 tok/s`; **WARM** `TTFT=81 ms`, `Total=5694 ms`, `14.26 tok/s`.
+- **Pruebas funcionales, estabilidad y cobertura JaCoCo**:
+  - `e2e-playwright/p3-ai-e2e.spec.ts` (`msedge`, `dist/`): **2/2 PASS** (copiloto global, adjunto TXT, SSE, concurrencia `[200, 429]`, enrutamiento `qwen2.5:3b`, `/assist/tasks` `200`, cancelación SSE).
+  - Resiliencia con Ollama apagado: `/api/v1/projects` responde `200`, `/api/v1/ai/chat` responde `503` y la UI muestra error amigable sin bloqueo.
+  - Suite Maven + PostgreSQL aislado (`P3AiStabilityPostgresTests` + 10 suites previas): **70/70 PASS**; cobertura JaCoCo subida de **47.62 % -> 55.88 %** líneas y **24.74 % -> 29.09 %** ramas (`ai.controller` **38.33 %**, `ai.service` **32.46 %**).
+- **Cierre de entorno**: `Spring Boot`, `Gateway`, `ollama serve` y `scrum_block4_isolated_20261203` detenidos (`docker ps` y `Get-Process ollama*` vacíos).
+- **Pendientes conservados**: validación formal **SRS 2.0**, aceptación definitiva de **P0**, rotación real de secretos/demo, **SMTP real**, **IA en la nube (P4)**, aceptación del perfil `prod`, evaluación humana SUS con 5 participantes reales (P2) y hallazgos residuales de accesibilidad de P2.
+- **Siguiente paso exacto**: revisar [INFORME_PRUEBAS_IA_RENDIMIENTO.md](INFORME_PRUEBAS_IA_RENDIMIENTO.md) antes de autorizar **P3 Bloque 4** / cierre final de P3.
+
+## P3 Bloque 4: Regresión general y aceptación técnica del MVP — 4 de diciembre de 2026
+
+- **Informe consolidado**: [INFORME_SPRINT_4_FASE_4_PRUEBAS_INTEGRALES.md](INFORME_SPRINT_4_FASE_4_PRUEBAS_INTEGRALES.md).
+- **Regresión completa ejecutada (`221/221 PASS`, sin duplicados)**:
+  - `mvnw verify` + JaCoCo (`scrum_block4_isolated_20261203`): **70/70 PASS** (`MetricsPostgresTests` `4` omitidas aquí y ejecutadas **4/4 PASS** en `scrum_metrics_block3_20261203`).
+  - Prueba negativa añadida en `P3AiStabilityPostgresTests.java`: usuario ajeno recibe `403` en `/api/v1/ai/assist/tasks` y `/api/v1/ai/chat` con `projectId` de otro proyecto.
+  - `test/p0-security-gateway.test.ts`: **5/5 PASS**; 18 suites TS unit/UI: **113/113 PASS**; `e2e-full-integration.test.ts` + `ai-copilot-integration.test.ts` (Ollama real): **18/18 PASS**; Playwright Edge (`p3-e2e-integral`, `p3-ai-e2e`, `p2-usability-a11y`): **11/11 PASS**.
+  - `tsc --noEmit`: **PASS**; `vite build`: **PASS**.
+- **Cierre de entorno**: `Spring Boot`, `Gateway`, `ollama serve`, `scrum_block4_isolated_20261203`, `scrum_metrics_block3_20261203` y `scrum_task_db` detenidos (`docker ps` y `ollama*` vacíos).
+- **Estado técnico**: MVP local **aprobado técnicamente**; **no apto para producción pública** hasta cerrar los pendientes de **SRS 2.0**, aceptación definitiva **P0**, perfil `prod`, rotación de secretos, **SMTP real**, **IA en la nube (P4)**, evaluación humana **SUS** (5 participantes) y hallazgos residuales de accesibilidad de P2.

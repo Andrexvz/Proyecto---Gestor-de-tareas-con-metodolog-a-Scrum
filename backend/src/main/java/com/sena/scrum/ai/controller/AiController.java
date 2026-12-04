@@ -273,7 +273,7 @@ public class AiController {
     }
 
     @PostMapping("/assist/tasks")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'PRODUCT_OWNER', 'SCRUM_MASTER', 'DEVELOPER')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<?> assistTasks(@RequestBody Map<String, Object> body, Authentication auth) {
         User user = requireUser(auth);
         try {
