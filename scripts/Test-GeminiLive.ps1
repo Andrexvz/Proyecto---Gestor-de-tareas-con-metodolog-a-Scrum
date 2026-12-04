@@ -21,14 +21,26 @@ Add-Type -AssemblyName System.Net.Http
 $reportDirectory = Join-Path $PSScriptRoot '../.p0-verification/gemini-live'
 $null = New-Item -ItemType Directory -Force -Path $reportDirectory
 $reportPath = Join-Path $reportDirectory 'report.json'
+$runId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + [Guid]::NewGuid().ToString('N')
+$runReportPath = Join-Path $reportDirectory ('report-' + $runId + '.json')
+# Preserve previous evidence before replacing the latest-report pointer.
+if (Test-Path -LiteralPath $reportPath) {
+    Copy-Item -LiteralPath $reportPath -Destination (Join-Path $reportDirectory ('report-before-' + $runId + '.json'))
+}
 $report = [ordered]@{
+    runId = $runId
     timestampUtc = [DateTime]::UtcNow.ToString('o')
+    updatedAtUtc = [DateTime]::UtcNow.ToString('o')
+    completedAtUtc = $null
     scope = 'Direct Gemini API; NOT production acceptance'
     freeTierConfirmedByOperator = $true
     catalogComplete = $false
     catalog = @()
     checks = @()
+    verifiedModels = @()
     status = 'INCOMPLETE'
+    pendingOperation = $null
+    failure = $null
 }
 $handler = New-Object System.Net.Http.HttpClientHandler
 $handler.AllowAutoRedirect = $false
@@ -37,6 +49,25 @@ $client.Timeout = [TimeSpan]::FromSeconds(90)
 $secureKey = $null
 $plainKey = $null
 $pointer = [IntPtr]::Zero
+
+function Save-GeminiEvidence {
+    $report.updatedAtUtc = [DateTime]::UtcNow.ToString('o')
+    $report.verifiedModels = @(@('gemini-3.5-flash-lite', 'gemini-3.8-flash') | Where-Object {
+        $candidateModel = $_
+        $passed = @($report.checks | Where-Object {
+            $_.model -eq $candidateModel -and $_.httpStatus -eq 200 -and $_.markerMatched -eq $true
+        })
+        @($passed | Where-Object { $_.operation -eq 'generateContent' }).Count -gt 0 -and
+            @($passed | Where-Object { $_.operation -eq 'streamGenerateContent' }).Count -gt 0
+    })
+    $json = $report | ConvertTo-Json -Depth 8
+    # Native same-directory moves; no partial JSON is exposed to readers.
+    foreach ($destination in @($runReportPath, $reportPath)) {
+        $temporary = $destination + '.tmp'
+        [IO.File]::WriteAllText($temporary, $json, (New-Object Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $temporary -Destination $destination -Force
+    }
+}
 
 function Invoke-GeminiRequest {
     param([string]$Path, [string]$Body)
@@ -67,12 +98,18 @@ try {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
     $pointer = [IntPtr]::Zero
 
+    Save-GeminiEvidence
+
     $pageToken = ''
     for ($page = 0; $page -lt 10; $page++) {
         $path = 'models?pageSize=100'
         if ($pageToken) { $path += '&pageToken=' + [Uri]::EscapeDataString($pageToken) }
+        $report.pendingOperation = @{ operation = 'ListModels'; page = $page }
+        Save-GeminiEvidence
         $response = Invoke-GeminiRequest -Path $path
         $report.checks += @{ operation = 'ListModels'; httpStatus = $response.status }
+        $report.pendingOperation = $null
+        Save-GeminiEvidence
         if ($response.status -ne 200) { throw 'Catalog unavailable' }
         $catalogPage = $response.body | ConvertFrom-Json
         foreach ($model in $catalogPage.models) {
@@ -90,8 +127,12 @@ try {
     if (-not $report.catalogComplete) { throw 'Catalog pagination limit' }
     # Metadata lookup only: diagnose the deployed default without generating
     # against a legacy alias that might redirect to a differently priced model.
+    $report.pendingOperation = @{ operation = 'GetModel'; model = 'gemini-2.5-flash' }
+    Save-GeminiEvidence
     $legacy = Invoke-GeminiRequest -Path 'models/gemini-2.5-flash'
     $report.checks += @{ model = 'gemini-2.5-flash'; operation = 'GetModel'; httpStatus = $legacy.status }
+    $report.pendingOperation = $null
+    Save-GeminiEvidence
     $legacy = $null
     $payload = @{
         contents = @(@{ role = 'user'; parts = @(@{ text = 'Reply with exactly AGILE_VELOCITY_OK and nothing else.' }) })
@@ -103,11 +144,14 @@ try {
         $listed = @($report.catalog | Where-Object { $_.name -eq ('models/' + $candidate) -and $_.generateContent }).Count -gt 0
         if (-not $listed) {
             $report.checks += @{ model = $candidate; operation = 'eligibility'; result = 'NOT_LISTED_FOR_GENERATION' }
+            Save-GeminiEvidence
             continue
         }
         foreach ($operation in @('generateContent', 'streamGenerateContent')) {
             $path = 'models/' + $candidate + ':' + $operation
             if ($operation -eq 'streamGenerateContent') { $path += '?alt=sse' }
+            $report.pendingOperation = @{ operation = $operation; model = $candidate }
+            Save-GeminiEvidence
             $timer = [Diagnostics.Stopwatch]::StartNew()
             $response = Invoke-GeminiRequest -Path $path -Body $payload
             $timer.Stop()
@@ -137,6 +181,8 @@ try {
                 $answer = $null
             }
             $report.checks += $check
+            $report.pendingOperation = $null
+            Save-GeminiEvidence
             Write-Host ($candidate + ' ' + $operation + ': HTTP ' + $check.httpStatus + '; marker=' + $check.markerMatched)
             if ($response.status -in @(401, 403, 429)) { $stopRequests = $true; break }
             if ($response.status -ne 200) { break }
@@ -146,6 +192,13 @@ try {
 } catch {
     # Do not emit exception objects: HTTP libraries may retain request details.
     $report.status = 'FAILED_OR_INCOMPLETE'
+    $exception = $_.Exception
+    while ($null -ne $exception.InnerException) { $exception = $exception.InnerException }
+    $category = if ($exception -is [OperationCanceledException]) { 'TIMEOUT_OR_CANCELLED' }
+        elseif ($exception -is [Net.Http.HttpRequestException]) { 'TRANSPORT_ERROR' }
+        else { 'PROBE_OR_EVIDENCE_ERROR' }
+    $report.failure = @{ category = $category; operation = $report.pendingOperation }
+    $exception = $null
     Write-Host 'Probe incomplete. Only sanitized evidence will be written; no automatic retry.'
 } finally {
     if ($pointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
@@ -156,7 +209,11 @@ try {
     $handler.Dispose()
     $response = $null
     $chunks = $null
-    $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+    $report.completedAtUtc = [DateTime]::UtcNow.ToString('o')
+    try { Save-GeminiEvidence } catch {
+        Write-Host 'Evidence could not be saved. Previous checkpoints may remain; do not treat this run as complete.'
+        exit 1
+    }
     Write-Host ('Sanitized evidence: ' + [IO.Path]::GetFullPath($reportPath))
 }
 if ($report.status -eq 'FAILED_OR_INCOMPLETE') { exit 1 }
