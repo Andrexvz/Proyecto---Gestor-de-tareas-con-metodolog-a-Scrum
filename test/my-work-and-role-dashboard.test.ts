@@ -174,7 +174,7 @@ test('Sección Mi Trabajo y Dashboard Personalizado por Rol - Suite Automatizada
     assert.ok(html.includes('Abrir Sprint activo'), 'Debe ofrecer acceso al Sprint activo');
 
     // Core statistics preservation
-    assert.ok(html.includes('Proyectos Activos'), 'Conserva métrica de Proyectos Activos');
+    assert.ok(html.includes('Proyectos con Sprint activo'), 'Conserva métrica de Proyectos con Sprint activo');
     assert.ok(html.includes('Sprints en Curso'), 'Conserva métrica de Sprints en Curso');
     assert.ok(html.includes('Historias de Usuario'), 'Conserva métrica de Historias');
     assert.ok(html.includes('Entrega de Puntos'), 'Conserva métrica de Puntos');

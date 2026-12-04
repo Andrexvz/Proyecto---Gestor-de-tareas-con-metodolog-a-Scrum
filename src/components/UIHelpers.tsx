@@ -129,7 +129,7 @@ export function UserAvatar({ name, size = 'sm' }: { name: string; size?: 'xs' | 
     .toUpperCase();
 
   const colors = [
-    'bg-iris-violet/20 text-iris-violet border-iris-violet/30',
+    'bg-iris-violet/20 text-lavender border-iris-violet/30',
     'bg-lavender/20 text-lavender border-lavender/30',
     'bg-signal-teal/20 text-signal-teal border-signal-teal/30',
     'bg-pulse-green/20 text-pulse-green border-pulse-green/30',

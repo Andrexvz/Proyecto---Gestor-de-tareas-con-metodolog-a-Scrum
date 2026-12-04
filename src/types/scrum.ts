@@ -29,6 +29,7 @@ export interface Project {
 }
 
 export interface ProjectSummary extends Project {
+  taskCounts?: Record<TaskStatus, number>;
   myRole: ScrumRole | 'ADMIN';
   activeSprint: Sprint | null;
   totalStories: number;
@@ -70,6 +71,7 @@ export type AuditAction =
   | 'SPRINT_CLOSED'
   | 'IMPEDIMENT_REPORTED'
   | 'IMPEDIMENT_RESOLVED'
+  | 'TASK_COMMENT_CREATED'
   | 'TASK_COMMENT_ADDED';
 
 export interface AuditLog {
@@ -166,6 +168,8 @@ export interface SprintCloseSummary {
 }
 
 export interface SprintMetricRow {
+  historicalSnapshot?: boolean;
+  closedAt?: string | null;
   sprintId: number;
   sprintName: string;
   status: SprintStatus;

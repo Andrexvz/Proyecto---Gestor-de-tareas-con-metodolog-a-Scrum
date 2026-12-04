@@ -44,7 +44,7 @@ public class TaskController {
     }
 
     @PostMapping({"/api/v1/tasks", "/api/v1/stories/{storyId}/tasks"})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'DEVELOPER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Crear tarea técnica", description = "Permite registrar una nueva tarea vinculada a una historia de usuario.")
     public ResponseEntity<Map<String, Object>> createTask(
             @PathVariable(required = false) Long storyId,
@@ -66,7 +66,7 @@ public class TaskController {
     }
 
     @PutMapping("/api/v1/tasks/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'DEVELOPER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Actualizar tarea técnica", description = "Modifica código, descripción, usuario asignado o estado de la tarea.")
     public ResponseEntity<TaskResponse> updateTask(
             @PathVariable Long id,
@@ -76,7 +76,7 @@ public class TaskController {
     }
 
     @PatchMapping("/api/v1/tasks/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'DEVELOPER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Modificar campos de tarea", description = "Actualiza parcialmente la tarea.")
     public ResponseEntity<Map<String, Object>> patchTask(
             @PathVariable Long id,
@@ -87,7 +87,7 @@ public class TaskController {
     }
 
     @PatchMapping("/api/v1/tasks/{id}/kanban-status")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'DEVELOPER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Actualizar estado en el Tablero Kanban", description = "Mueve una tarea entre las columnas (TODO, IN_PROGRESS, TESTING, DONE) con sincronización automática del estado de la historia.")
     public ResponseEntity<Map<String, Object>> updateKanbanStatus(
             @PathVariable Long id,
@@ -98,7 +98,7 @@ public class TaskController {
     }
 
     @DeleteMapping("/api/v1/tasks/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'DEVELOPER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Eliminar tarea", description = "Elimina una tarea técnica y recalcula el progreso de la historia de usuario.")
     public ResponseEntity<Map<String, Object>> deleteTask(@PathVariable Long id) {
         taskService.deleteTask(id);

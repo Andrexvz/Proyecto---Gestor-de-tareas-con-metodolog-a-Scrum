@@ -49,6 +49,7 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
       case 'IMPEDIMENT_REPORTED':
       case 'IMPEDIMENT_RESOLVED':
         return 'default';
+      case 'TASK_COMMENT_CREATED':
       case 'TASK_COMMENT_ADDED':
         return 'purple';
       default:
@@ -72,6 +73,7 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
         return 'Impedimento Reportado';
       case 'IMPEDIMENT_RESOLVED':
         return 'Impedimento Resuelto';
+      case 'TASK_COMMENT_CREATED':
       case 'TASK_COMMENT_ADDED':
         return 'Comentario de Tarea';
       default:
@@ -94,8 +96,9 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
             <Filter className="w-4 h-4 text-fog shrink-0" />
             <select
               value={selectedAction}
+              aria-label="Filtrar por tipo de evento"
               onChange={(e) => setSelectedAction(e.target.value)}
-              className="bg-obsidian border border-graphite rounded-inputs px-2.5 py-1.5 text-[12px] text-paper focus:outline-none focus:border-iris-violet cursor-pointer"
+              className="w-full sm:w-auto bg-obsidian border border-graphite rounded-inputs px-2.5 py-1.5 text-[12px] text-paper focus:outline-none focus:border-iris-violet cursor-pointer"
             >
               <option value="ALL">Todos los eventos</option>
               <option value="USER_CREATED">Altas de usuario</option>
@@ -105,7 +108,7 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
               <option value="SPRINT_CLOSED">Cierre de Sprint</option>
               <option value="IMPEDIMENT_REPORTED">Impedimentos reportados</option>
               <option value="IMPEDIMENT_RESOLVED">Impedimentos resueltos</option>
-              <option value="TASK_COMMENT_ADDED">Comentarios técnicos</option>
+              <option value="TASK_COMMENT_CREATED">Comentarios técnicos</option>
             </select>
           </div>
 
@@ -127,7 +130,7 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
         </div>
 
         {/* Logs table */}
-        <div className="border border-graphite rounded-inputs overflow-hidden max-h-[460px] overflow-y-auto">
+        <div className="border border-graphite rounded-inputs overflow-x-auto overflow-y-auto max-h-[55vh] sm:max-h-[460px]">
           {loading ? (
             <div className="p-6 space-y-3">
               <SkeletonLoader height={28} />

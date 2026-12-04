@@ -10,6 +10,8 @@ import com.sena.scrum.model.entity.User;
 import com.sena.scrum.model.entity.UserStory;
 import com.sena.scrum.model.enums.StoryPriority;
 import com.sena.scrum.repository.UserStoryRepository;
+import com.sena.scrum.repository.TaskRepository;
+import com.sena.scrum.service.ProjectAuthorizationService;
 import com.sena.scrum.service.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -31,6 +33,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class AiActionConfirmationService {
 
+    private final ProjectAuthorizationService authorization;
+    private final TaskRepository taskRepository;
     private final AiContextService contextService;
     private final UserStoryService storyService;
     private final TaskService taskService;
@@ -152,6 +156,8 @@ public class AiActionConfirmationService {
                 case "create_task" -> {
                     TaskRequest req = new TaskRequest();
                     req.setUserStoryId(Long.valueOf(String.valueOf(p.get("storyId"))));
+                    var story = storyRepository.findById(req.getUserStoryId()).orElseThrow();
+                    authorization.requireSameProject(projectId, story.getProject().getId());
                     req.setDescription(String.valueOf(p.getOrDefault("description", "Tarea técnica")));
                     if (p.get("assignedToId") != null) {
                         req.setAssignedToId(Long.valueOf(String.valueOf(p.get("assignedToId"))));
@@ -201,6 +207,8 @@ public class AiActionConfirmationService {
                 }
                 case "add_task_comment" -> {
                     Long taskId = Long.valueOf(String.valueOf(p.get("taskId")));
+                    var task = taskRepository.findById(taskId).orElseThrow();
+                    authorization.requireSameProject(projectId, task.getUserStory().getProject().getId());
                     String content = String.valueOf(p.getOrDefault("content", ""));
                     TaskCommentRequest cReq = new TaskCommentRequest();
                     cReq.setContent(content);
@@ -211,7 +219,7 @@ public class AiActionConfirmationService {
         } catch (AiProviderException e) {
             throw e;
         } catch (Exception e) {
-            throw new AiProviderException("No se pudo ejecutar la acción confirmada: " + e.getMessage(), 400, "ACTION_EXECUTION_ERROR", e);
+            throw new AiProviderException("No se pudo ejecutar la accion confirmada.", 400, "ACTION_EXECUTION_ERROR", e);
         }
     }
 

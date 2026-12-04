@@ -1,30 +1,25 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import fs from 'fs';
 import path from 'path';
+import zlib from 'zlib';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
-import { store, type StoredUser } from './server/store';
-import { sendPasswordResetEmail, getEmailServiceStatus } from './server/emailService';
+import type { StoredUser } from './server/store';
+import { randomBytes } from 'node:crypto';
+import { createSpringProxy, resolveGatewayConfig } from './server/securityGateway';
+import { getEmailServiceStatus } from './server/emailService';
 import type { ScrumRole, StoryPriority, TaskStatus } from './src/types/scrum';
 
-const PORT = 3000;
-const JWT_SECRET = process.env.JWT_SECRET || 'agile-velocity-scrum-dev-secret-2026-hmac256';
+const gateway = resolveGatewayConfig(process.env, process.argv);
+const PORT = Number(process.env.PORT || 3000);
+const JWT_SECRET = process.env.JWT_SECRET || randomBytes(48).toString('base64url');
 const AI_TIMEOUT_MS = 8000;
-
-// Production Fail-Fast Security Guarantee: refuse to boot with default/short secret
-if (process.env.NODE_ENV === 'production') {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.includes('dev-secret') || secret.length < 32) {
-    console.error('====================================================================');
-    console.error('FATAL PRODUCTION ERROR: JWT_SECRET environment variable is missing,');
-    console.error('contains default development values, or is less than 32 characters.');
-    console.error('Application will not start in production with an insecure secret.');
-    console.error('====================================================================');
-    process.exit(1);
-  }
-}
+// The legacy store is loaded only in an explicit local evaluation session.
+// Production and normal development always use Spring Boot/PostgreSQL.
+let store: typeof import('./server/store').store;
 
 // In-memory brute force protection tracking
 interface RateLimitBucket {
@@ -125,9 +120,10 @@ function requireProjectAccess(allowedRoles?: Array<ScrumRole | 'ADMIN'>) {
 }
 
 async function startServer() {
+  if (gateway.localStore) store = (await import('./server/store')).store;
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
   app.use((req, res, next) => {
     const ct = req.headers['content-type'] || '';
     if (ct.includes('multipart/form-data')) {
@@ -137,10 +133,7 @@ async function startServer() {
   });
 
   // Modern Content-Security-Policy & Defensive Headers (OWASP)
-  const isProd =
-    process.env.NODE_ENV === 'production' ||
-    process.argv.includes('--prod') ||
-    process.argv.includes('--production');
+  const isProd = gateway.production;
   const cspDirectives = [
     "default-src 'self'",
     isProd
@@ -168,86 +161,8 @@ async function startServer() {
     next();
   });
 
-  // Hybrid Bridge to Spring Boot Backend on Port 8080 (supports SSE streaming & multipart uploads)
-  app.use('/api/v1', async (req, res, next) => {
-    if (process.env.USE_LOCAL_STORE === 'true') {
-      return next();
-    }
-    const springBootUrl = `http://localhost:8080${req.originalUrl}`;
-    try {
-      const headers: Record<string, string> = {};
-      for (const [k, v] of Object.entries(req.headers)) {
-        const lower = k.toLowerCase();
-        if (lower !== 'host' && lower !== 'content-length' && lower !== 'expect' && lower !== 'connection' && v) {
-          headers[k] = Array.isArray(v) ? v.join(', ') : String(v);
-        }
-      }
-      const ct = req.headers['content-type'] || '';
-      let bodyToSend: any = undefined;
-      if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
-        if (ct.includes('multipart/form-data')) {
-          const chunks: Buffer[] = [];
-          for await (const chunk of req) {
-            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-          }
-          bodyToSend = Buffer.concat(chunks);
-        } else if (req.body && Object.keys(req.body).length > 0) {
-          bodyToSend = JSON.stringify(req.body);
-        }
-      }
-      const abortController = new AbortController();
-      res.on('close', () => {
-        if (!res.writableFinished) {
-          abortController.abort();
-        }
-      });
-
-      const resp = await fetch(springBootUrl, {
-        method: req.method,
-        headers,
-        body: bodyToSend,
-        signal: abortController.signal,
-      });
-      res.status(resp.status);
-      resp.headers.forEach((val, key) => {
-        if (key.toLowerCase() !== 'content-encoding' && key.toLowerCase() !== 'transfer-encoding') {
-          res.setHeader(key, val);
-        }
-      });
-      const respCt = resp.headers.get('content-type') || '';
-      if (respCt.includes('text/event-stream') && resp.body) {
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('Connection', 'keep-alive');
-        res.setHeader('X-Accel-Buffering', 'no');
-        res.flushHeaders?.();
-        const reader = resp.body.getReader();
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            if (!res.writableEnded) {
-              res.write(Buffer.from(value));
-            }
-          }
-        } finally {
-          reader.cancel().catch(() => {});
-          if (!res.writableEnded) {
-            res.end();
-          }
-        }
-        return;
-      }
-      const data = await resp.text();
-      res.send(data);
-    } catch (err: any) {
-      if (err?.name === 'AbortError' || res.headersSent) {
-        if (!res.writableEnded) res.end();
-        return;
-      }
-      // Spring Boot is not active -> fallback to Express store
-      next();
-    }
-  });
+  // A backend outage must never switch the source of truth to JSON.
+  if (!gateway.localStore) app.use('/api/v1', createSpringProxy(gateway.upstream));
 
   // Healthcheck
   app.get('/api/v1/health', (_req, res) => {
@@ -329,16 +244,10 @@ async function startServer() {
       return;
     }
 
-    const token = store.createResetToken(String(email));
-    if (token) {
-      await sendPasswordResetEmail(String(email), token);
-    }
-
-    // RF-16 neutral response; demoToken is included strictly for local evaluation when present
+    // The legacy JSON evaluator has no SMTP transport. Do not issue recovery tokens.
     res.json({
       message:
         'Si el correo existe en nuestro sistema, recibirás instrucciones para restablecer tu contraseña en los próximos minutos.',
-      ...(process.env.NODE_ENV !== 'production' && token ? { demoToken: token } : {}),
     });
   });
 
@@ -1263,6 +1172,30 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
+    const gzipCache = new Map<string, Buffer>();
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || !req.headers['accept-encoding']?.includes('gzip')) {
+        return next();
+      }
+      const ext = path.extname(req.path);
+      if (!['.js', '.css', '.svg'].includes(ext)) {
+        return next();
+      }
+      const fullPath = path.join(distPath, req.path);
+      if (!fullPath.startsWith(distPath) || !fs.existsSync(fullPath)) {
+        return next();
+      }
+      let gz = gzipCache.get(fullPath);
+      if (!gz) {
+        gz = zlib.gzipSync(fs.readFileSync(fullPath));
+        gzipCache.set(fullPath, gz);
+      }
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.type(ext === '.js' ? 'application/javascript' : ext === '.css' ? 'text/css' : 'image/svg+xml');
+      return res.send(gz);
+    });
     app.use(
       express.static(distPath, {
         maxAge: '1y',
@@ -1282,9 +1215,12 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  app.listen(PORT, gateway.localStore ? '127.0.0.1' : (process.env.HOST || '127.0.0.1'), () => {
     console.log(`Agile Velocity server running on http://localhost:${PORT}`);
   });
 }
 
-startServer();
+startServer().catch(() => {
+  console.error('No se pudo iniciar el servidor. Revisa la configuracion.');
+  process.exitCode = 1;
+});

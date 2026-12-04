@@ -185,9 +185,9 @@ test('Auditoría Integral de Métricas Scrum (Etapa Métricas Overhaul)', async 
     assert.ok(html.includes('Sprint 14'), 'Debe incluir opción de Sprint 14');
 
     // Gráficos y Tabla
-    assert.ok(html.includes('Velocidad por Sprint (Comprometidos vs Entregados)'), 'Debe incluir gráfico de velocidad');
+    assert.ok(html.includes('Puntos por Sprint (Alcance vs Entregados)'), 'Debe incluir gráfico de velocidad');
     assert.ok(html.includes('Distribución de Tareas Técnicas'), 'Debe incluir gráfico donut ampliado');
-    assert.ok(html.includes('Progresión Histórica y Ritmo de Entrega (Burndown Trend)'), 'Debe incluir análisis de burndown');
+    assert.ok(html.includes('Historial de puntos al cierre'), 'Debe incluir histórico real de cierres');
     assert.ok(html.includes('Historial Consolidado de Sprints'), 'Debe incluir tabla histórica');
 
     // Controles de glosario y ayuda

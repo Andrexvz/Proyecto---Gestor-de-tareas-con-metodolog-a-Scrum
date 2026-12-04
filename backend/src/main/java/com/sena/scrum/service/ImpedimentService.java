@@ -12,11 +12,9 @@ import com.sena.scrum.model.enums.ScrumRole;
 import com.sena.scrum.repository.ImpedimentRepository;
 import com.sena.scrum.repository.ProjectMembershipRepository;
 import com.sena.scrum.repository.TaskRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -24,16 +22,42 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class ImpedimentService {
+
+    private final ProjectAuthorizationService authorization;
 
     private final ImpedimentRepository impedimentRepository;
     private final TaskRepository taskRepository;
-    private final ProjectMembershipRepository membershipRepository;
     private final AuditLogService auditLogService;
+
+    @Autowired
+    public ImpedimentService(
+            ProjectAuthorizationService authorization,
+            ImpedimentRepository impedimentRepository,
+            TaskRepository taskRepository,
+            AuditLogService auditLogService
+    ) {
+        this.authorization = authorization;
+        this.impedimentRepository = impedimentRepository;
+        this.taskRepository = taskRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    public ImpedimentService(
+            ProjectAuthorizationService authorization,
+            ImpedimentRepository impedimentRepository,
+            TaskRepository taskRepository,
+            ProjectMembershipRepository ignoredMembershipRepository,
+            AuditLogService auditLogService
+    ) {
+        this(authorization, impedimentRepository, taskRepository, auditLogService);
+    }
 
     @Transactional(readOnly = true)
     public List<ImpedimentResponse> getImpedimentsByTask(Long taskId) {
+        Task task = taskRepository.findById(Objects.requireNonNull(taskId))
+                .orElseThrow(() -> new ResourceNotFoundException("Tarea no encontrada"));
+        authorization.requireRead(task.getUserStory().getProject().getId());
         return impedimentRepository.findByTaskId(taskId).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
@@ -97,25 +121,13 @@ public class ImpedimentService {
     }
 
     private void validateCanReport(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isDevOrSm = membershipRepository.findByProjectIdAndUserId(projectId, user.getId())
-                .map(m -> m.getScrumRole() == ScrumRole.DEVELOPER || m.getScrumRole() == ScrumRole.SCRUM_MASTER)
-                .orElse(false);
-        if (!isDevOrSm) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Solo los roles Developer y Scrum Master del proyecto pueden registrar impedimentos (RF5 / HU #9)");
-        }
+        authorization.requireActor(user);
+        authorization.requireRoles(projectId, ScrumRole.DEVELOPER, ScrumRole.SCRUM_MASTER);
     }
 
     private void validateCanResolve(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isSm = membershipRepository.findByProjectIdAndUserId(projectId, user.getId())
-                .map(m -> m.getScrumRole() == ScrumRole.SCRUM_MASTER)
-                .orElse(false);
-        if (!isSm) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Solo el Scrum Master asignado al proyecto puede resolver impedimentos (RF6 / HU #9)");
-        }
+        authorization.requireActor(user);
+        authorization.requireRoles(projectId, ScrumRole.SCRUM_MASTER);
     }
 
     public ImpedimentResponse toResponse(Impediment imp) {

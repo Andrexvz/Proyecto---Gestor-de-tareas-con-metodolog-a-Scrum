@@ -1,3 +1,5 @@
+import { dashboardMetrics } from '../lib/metrics';
+import { validateProjectFields } from '../lib/functionalValidation';
 import React, { useMemo, useState } from 'react';
 import {
   Plus,
@@ -67,6 +69,7 @@ function NeonSparkline({
   gradientId: string;
   height?: number;
 }) {
+  if (points.length < 2) return <div className="text-[11px] text-fog mt-1" style={{ height }}>Sin datos históricos</div>;
   const min = Math.min(...points);
   const max = Math.max(...points) || 1;
   const range = max - min || 1;
@@ -162,32 +165,13 @@ export function DashboardView({
   const [deleteTarget, setDeleteTarget] = useState<ProjectSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Overall statistics calculation
-  const stats = useMemo(() => {
-    const totalProjects = projects.length;
-    const activeSprintsCount = projects.filter((p) => p.activeSprint !== null).length;
-    const totalStories = projects.reduce((acc, p) => acc + (p.totalStories || 0), 0);
-    const completedStories = projects.reduce((acc, p) => acc + (p.completedStories || 0), 0);
-    const totalPoints = projects.reduce((acc, p) => acc + (p.totalPoints || 0), 0);
-    const completedPoints = projects.reduce((acc, p) => acc + (p.completedPoints || 0), 0);
-    const overallVelocity =
-      totalPoints > 0 ? Math.round((completedPoints / totalPoints) * 100) : 0;
-
-    return {
-      totalProjects,
-      activeSprintsCount,
-      totalStories,
-      completedStories,
-      totalPoints,
-      completedPoints,
-      overallVelocity,
-    };
-  }, [projects]);
+  const stats = useMemo(() => dashboardMetrics(projects), [projects]);
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!projName.trim()) {
-      showToast('El nombre del proyecto es obligatorio', 'error');
+    const validationError = validateProjectFields(projName, projCode);
+    if (validationError) {
+      showToast(validationError, 'error');
       return;
     }
     setSavingProject(true);
@@ -196,7 +180,7 @@ export function DashboardView({
         method: 'POST',
         body: JSON.stringify({
           name: projName.trim(),
-          code: projCode.trim() || undefined,
+          code: projCode.trim(),
           description: projDesc.trim(),
         }),
       });
@@ -269,7 +253,7 @@ export function DashboardView({
           email: newUserEmail,
           fullName: newUserName,
           password: newUserPass,
-          globalRole: newUserRole,
+          role: newUserRole === 'ADMIN' ? 'ROLE_ADMINISTRADOR' : 'ROLE_USER',
         }),
       });
       showToast('Usuario registrado correctamente', 'success');
@@ -307,18 +291,15 @@ export function DashboardView({
 
   // Donut chart distribution calculations
   const donutData = useMemo(() => {
-    const donePts = stats.completedPoints;
-    const remainingPts = Math.max(0, stats.totalPoints - donePts);
-    const inProgressPts = Math.round(remainingPts * 0.45);
-    const testingPts = Math.round(remainingPts * 0.25);
-    const todoPts = Math.max(0, remainingPts - inProgressPts - testingPts);
-
-    const total = stats.totalPoints || 1;
-    const donePct = Math.round((donePts / total) * 100);
-    const inProgressPct = Math.round((inProgressPts / total) * 100);
-    const testingPct = Math.round((testingPts / total) * 100);
-    const todoPct = Math.max(0, 100 - donePct - inProgressPct - testingPct);
-
+    const donePts = stats.taskCounts.DONE;
+    const inProgressPts = stats.taskCounts.IN_PROGRESS;
+    const testingPts = stats.taskCounts.TESTING;
+    const todoPts = stats.taskCounts.TODO;
+    const total = stats.totalTasks || 1;
+    const donePct = donePts / total * 100;
+    const inProgressPct = inProgressPts / total * 100;
+    const testingPct = testingPts / total * 100;
+    const todoPct = todoPts / total * 100;
     // Circumference for r=38 is 2 * PI * 38 = 238.76
     const C = 238.76;
     const doneLen = (donePct / 100) * C;
@@ -485,7 +466,6 @@ export function DashboardView({
                     onClick={() => onOpenProject(firstProj.id, 'kanban')}
                     icon={<Kanban className="w-3.5 h-3.5 text-pulse-green" />}
                     title="Abrir Tablero Kanban de historias y tareas técnicas"
-                    aria-label="Ir al Tablero Kanban"
                   >
                     Ir al Kanban
                   </Button>
@@ -495,7 +475,6 @@ export function DashboardView({
                     onClick={() => onOpenProject(firstProj.id, 'backlog')}
                     icon={<ListTodo className="w-3.5 h-3.5 text-lavender" />}
                     title="Explorar y priorizar el Product Backlog"
-                    aria-label="Explorar Product Backlog"
                   >
                     Product Backlog
                   </Button>
@@ -564,7 +543,7 @@ export function DashboardView({
           )}
           {effectiveRole === 'ADMIN' && (
             <p className="leading-relaxed">
-              Gobernanza global de Agile Velocity. Administra membresías de proyectos ({stats.totalProjects} espacios activos), registra nuevos usuarios en el sistema y supervisa el estado general de la plataforma.
+              Gobernanza global de Agile Velocity. Administra membresías de proyectos ({stats.totalProjects} espacios registrados), registra nuevos usuarios en el sistema y supervisa el estado general de la plataforma.
             </p>
           )}
         </div>
@@ -603,7 +582,7 @@ export function DashboardView({
             className="p-5 rounded-2xl bg-carbon border border-graphite/80 hover:border-signal-teal/40 shadow-[0_4px_24px_rgba(0,0,0,0.35)] hover:shadow-[0_8px_32px_rgba(0,0,0,0.5),0_0_16px_rgba(25,217,232,0.1)] transition-all duration-200 flex flex-col justify-between min-h-[175px] relative overflow-hidden group"
           >
             <div className="flex items-start justify-between gap-2">
-              <span className="text-[13px] font-medium text-fog tracking-wide">Proyectos Activos</span>
+              <span className="text-[13px] font-medium text-fog tracking-wide">Proyectos con Sprint activo</span>
               <div className="w-8 h-8 rounded-full bg-signal-teal/10 border border-signal-teal/25 text-signal-teal flex items-center justify-center shrink-0 shadow-[0_0_10px_rgba(25,217,232,0.2)]">
                 <FolderKanban className="w-4 h-4" />
               </div>
@@ -611,17 +590,17 @@ export function DashboardView({
             <div className="mt-2 space-y-1">
               <div className="flex items-baseline gap-2 flex-wrap">
                 <span className="font-display text-3xl font-bold text-bone tracking-tight">
-                  {stats.totalProjects}
+                  {stats.activeSprintsCount}
                 </span>
                 <span className="inline-flex items-center text-[11px] font-semibold text-signal-teal bg-signal-teal/10 px-2 py-0.5 rounded-full border border-signal-teal/30 shrink-0">
-                  ↑ 100% activos
+                  {stats.totalProjects} registrados
                 </span>
               </div>
               <p className="text-[11px] text-fog truncate">Espacios registrados en el sistema</p>
             </div>
             <div className="mt-3 pt-1 border-t border-graphite/40">
               <NeonSparkline
-                points={[2, 3, 4, 3, 5, 4, stats.totalProjects || 6]}
+                points={[]}
                 color="#19D9E8"
                 gradientId="sparkline-cyan"
                 height={28}
@@ -648,7 +627,7 @@ export function DashboardView({
                   {stats.activeSprintsCount}
                 </span>
                 <span className="inline-flex items-center text-[11px] font-semibold text-pulse-green bg-pulse-green/10 px-2 py-0.5 rounded-full border border-pulse-green/30 shrink-0">
-                  ↑ Activo
+                  {stats.activeSprintsCount > 0 ? 'Activo' : 'Sin activos'}
                 </span>
               </div>
               <p className="text-[11px] text-fog truncate">
@@ -657,7 +636,7 @@ export function DashboardView({
             </div>
             <div className="mt-3 pt-1 border-t border-graphite/40">
               <NeonSparkline
-                points={[1, 1, 2, 2, 3, 2, stats.activeSprintsCount || 3]}
+                points={[]}
                 color="#30D99B"
                 gradientId="sparkline-green"
                 height={28}
@@ -699,7 +678,7 @@ export function DashboardView({
             </div>
             <div className="mt-3 pt-1 border-t border-graphite/40">
               <NeonSparkline
-                points={[2, 4, 3, 6, 8, 7, stats.completedStories || 10]}
+                points={[]}
                 color="#19D9E8"
                 gradientId="sparkline-stories"
                 height={28}
@@ -727,16 +706,16 @@ export function DashboardView({
                 </span>
                 <span className="text-[13px] text-fog font-medium">/ {stats.totalPoints} pts</span>
                 <span className="inline-flex items-center text-[11px] font-semibold text-lavender bg-iris-violet/15 px-2 py-0.5 rounded-full border border-iris-violet/30 shrink-0">
-                  ↑ {stats.overallVelocity}%
+                  ↑ {stats.completionRate ?? 0}%
                 </span>
               </div>
               <p className="text-[11px] text-fog truncate">
-                {stats.overallVelocity}% de velocidad global
+                {stats.completionRate === null ? 'Sin Story Points' : stats.completionRate + '% de puntos completados'}
               </p>
             </div>
             <div className="mt-3 pt-1 border-t border-graphite/40">
               <NeonSparkline
-                points={[5, 8, 12, 10, 15, 14, stats.completedPoints || 18]}
+                points={[]}
                 color="#A855F7"
                 gradientId="sparkline-purple"
                 height={28}
@@ -772,7 +751,7 @@ export function DashboardView({
                       </>
                     ) : (
                       <>
-                        <TrendingUp className="w-3 h-3" /> {stats.overallVelocity}% entregado
+                        <TrendingUp className="w-3 h-3" /> {stats.completionRate ?? 0}% entregado
                       </>
                     )}
                   </span>
@@ -830,83 +809,13 @@ export function DashboardView({
                 <line x1="20" y1="75" x2="480" y2="75" stroke="#1C293D" strokeDasharray="3 3" />
                 <line x1="20" y1="115" x2="480" y2="115" stroke="#1C293D" strokeDasharray="3 3" />
 
-                {chartMode === 'burndown' ? (
-                  <>
-                    {/* Ideal Burndown Line (Dotted Gray from top-left to bottom-right) */}
-                    <line
-                      x1="20"
-                      y1="30"
-                      x2="480"
-                      y2="140"
-                      stroke="#64748B"
-                      strokeDasharray="4 4"
-                      strokeWidth="1.5"
-                    />
-
-                    {/* Actual Burndown Area (Descending toward 0) */}
-                    <path
-                      d="M 20 30 Q 120 40, 200 65 T 320 85 T 420 110 L 480 135 L 480 160 L 20 160 Z"
-                      fill="url(#burndownGradCyan)"
-                    />
-                    <path
-                      d="M 20 30 Q 120 40, 200 65 T 320 85 T 420 110 L 480 135"
-                      fill="none"
-                      stroke="#19D9E8"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      style={{ filter: 'drop-shadow(0 0 6px #19D9E8)' }}
-                    />
-                    <circle cx="20" cy="30" r="4" fill="#19D9E8" stroke="#070D16" strokeWidth="2" />
-                    <circle cx="200" cy="65" r="4" fill="#19D9E8" stroke="#070D16" strokeWidth="2" />
-                    <circle cx="320" cy="85" r="4" fill="#19D9E8" stroke="#070D16" strokeWidth="2" />
-                    <circle
-                      cx="480"
-                      cy="135"
-                      r="5"
-                      fill="#FFFFFF"
-                      stroke="#19D9E8"
-                      strokeWidth="2.5"
-                      style={{ filter: 'drop-shadow(0 0 8px #19D9E8)' }}
-                    />
-                  </>
-                ) : (
-                  <>
-                    {/* Burnup Accumulated Area (Ascending toward committed total) */}
-                    <path
-                      d="M 20 145 Q 120 125, 220 90 T 360 55 T 480 30 L 480 160 L 20 160 Z"
-                      fill="url(#burnupGradPurple)"
-                    />
-                    <path
-                      d="M 20 145 Q 120 125, 220 90 T 360 55 T 480 30"
-                      fill="none"
-                      stroke="#A855F7"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      style={{ filter: 'drop-shadow(0 0 6px #A855F7)' }}
-                    />
-                    <circle cx="20" cy="145" r="4" fill="#A855F7" stroke="#070D16" strokeWidth="2" />
-                    <circle cx="220" cy="90" r="4" fill="#A855F7" stroke="#070D16" strokeWidth="2" />
-                    <circle
-                      cx="480"
-                      cy="30"
-                      r="5"
-                      fill="#FFFFFF"
-                      stroke="#A855F7"
-                      strokeWidth="2.5"
-                      style={{ filter: 'drop-shadow(0 0 8px #A855F7)' }}
-                    />
-                  </>
-                )}
+                <text x="250" y="80" textAnchor="middle" fill="currentColor" className="text-fog" fontSize="12">Sin datos históricos diarios</text>
               </svg>
             </div>
 
             {/* Timeline X-Axis Labels */}
             <div className="flex justify-between items-center text-[11px] text-fog font-mono pt-2 border-t border-graphite/70">
-              <span>Día 1 (Inicio)</span>
-              <span>Día 4</span>
-              <span>Día 8 (Mitad)</span>
-              <span>Día 11</span>
-              <span>Día 14 (Cierre)</span>
+              <span>No hay registros diarios de alcance y entrega para reconstruir esta curva.</span>
             </div>
           </div>
 
@@ -980,10 +889,10 @@ export function DashboardView({
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
                   <span className="text-[10px] text-fog uppercase tracking-wider font-semibold">Total</span>
                   <span className="text-xl font-bold text-bone font-mono leading-tight">
-                    {stats.totalPoints} pts
+                    {stats.totalTasks} tareas
                   </span>
                   <span className="text-[10px] text-signal-teal font-medium">
-                    {stats.totalStories} historias
+                    {stats.taskCompletionRate === null ? 'Sin tareas' : stats.taskCompletionRate + '% completadas'}
                   </span>
                 </div>
               </div>
@@ -997,7 +906,7 @@ export function DashboardView({
                   <span className="text-fog truncate">Hecho</span>
                 </div>
                 <span className="font-mono font-bold text-bone tabular-nums ml-1">
-                  {donutData.donePct}%
+                  {donutData.donePts} · {Math.round(donutData.donePct)}%
                 </span>
               </div>
 
@@ -1007,7 +916,7 @@ export function DashboardView({
                   <span className="text-fog truncate">En Revisión</span>
                 </div>
                 <span className="font-mono font-bold text-bone tabular-nums ml-1">
-                  {donutData.testingPct}%
+                  {donutData.testingPts} · {Math.round(donutData.testingPct)}%
                 </span>
               </div>
 
@@ -1017,7 +926,7 @@ export function DashboardView({
                   <span className="text-fog truncate">En Progreso</span>
                 </div>
                 <span className="font-mono font-bold text-bone tabular-nums ml-1">
-                  {donutData.inProgressPct}%
+                  {donutData.inProgressPts} · {Math.round(donutData.inProgressPct)}%
                 </span>
               </div>
 
@@ -1027,7 +936,7 @@ export function DashboardView({
                   <span className="text-fog truncate">Por Hacer</span>
                 </div>
                 <span className="font-mono font-bold text-bone tabular-nums ml-1">
-                  {donutData.todoPct}%
+                  {donutData.todoPts} · {Math.round(donutData.todoPct)}%
                 </span>
               </div>
             </div>
@@ -1263,12 +1172,15 @@ export function DashboardView({
             placeholder="Ej. Pasarela de Pagos Móvil"
           />
           <Input
-            label="Código prefijo (opcional)"
-            maxLength={5}
+            label="Código prefijo"
+            required
+            minLength={2}
+            maxLength={20}
+            pattern="[A-Z0-9_-]+"
             value={projCode}
             onChange={(e) => setProjCode(e.target.value.toUpperCase())}
             placeholder="Ej. PPM"
-            hint="Código de 2 a 5 letras que identificará las historias y tareas."
+            hint="Código obligatorio de 2 a 20 caracteres: A-Z, 0-9, guion o guion bajo."
           />
           <Textarea
             label="Descripción del proyecto"

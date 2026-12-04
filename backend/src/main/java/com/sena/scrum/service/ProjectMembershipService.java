@@ -23,12 +23,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ProjectMembershipService {
 
+    private final ProjectAuthorizationService authorization;
+
     private final ProjectMembershipRepository membershipRepository;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
     public List<ProjectMembershipResponse> getMembershipsByProject(Long projectId) {
+        authorization.requireRead(projectId);
         return membershipRepository.findByProjectId(projectId).stream()
                 .map(this::toResponse)
                 .collect(Collectors.toList());
@@ -36,6 +39,7 @@ public class ProjectMembershipService {
 
     @Transactional
     public ProjectMembershipResponse upsertMembership(Long projectId, ProjectMembershipRequest request) {
+        authorization.requireRoles(projectId, com.sena.scrum.model.enums.ScrumRole.SCRUM_MASTER, com.sena.scrum.model.enums.ScrumRole.PRODUCT_OWNER);
         Project project = projectRepository.findById(Objects.requireNonNull(projectId))
                 .orElseThrow(() -> new ResourceNotFoundException("Proyecto no encontrado con id: " + projectId));
 
@@ -62,6 +66,7 @@ public class ProjectMembershipService {
 
     @Transactional
     public void deleteMembership(Long projectId, Long userId) {
+        authorization.requireRoles(projectId, com.sena.scrum.model.enums.ScrumRole.SCRUM_MASTER);
         ProjectMembership membership = membershipRepository.findByProjectIdAndUserId(projectId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Membresía no encontrada para el proyecto " + projectId + " y usuario " + userId));
 
@@ -75,6 +80,7 @@ public class ProjectMembershipService {
                 .userId(m.getUser() != null ? m.getUser().getId() : null)
                 .userFullName(m.getUser() != null ? m.getUser().getFullName() : null)
                 .userEmail(m.getUser() != null ? m.getUser().getEmail() : null)
+                .userGlobalRole(m.getUser() != null ? m.getUser().getGlobalRole() : null)
                 .scrumRole(m.getScrumRole())
                 .createdAt(m.getCreatedAt())
                 .build();

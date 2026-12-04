@@ -22,6 +22,11 @@ public class UserStoryResponse {
     private Long epicId;
     private String epicName;
     private String epicColorHex;
+    public java.util.Map<String, Object> getEpic() {
+        if (epicId == null) return null;
+        return java.util.Map.of("id", epicId, "projectId", projectId, "name", epicName == null ? "" : epicName,
+                "colorHex", epicColorHex == null ? "#6366f1" : epicColorHex);
+    }
     private String code;
     private String title;
     private String description;

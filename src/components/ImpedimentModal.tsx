@@ -1,3 +1,4 @@
+import { validateResolutionComment } from '../lib/functionalValidation';
 import React, { useEffect, useState } from 'react';
 import {
   AlertOctagon,
@@ -109,12 +110,14 @@ export function ImpedimentModal({
 
   const handleResolveImpediment = async (impedimentId: number) => {
     if (!canResolve) return;
+    const validationError = validateResolutionComment(resolutionComment);
+    if (validationError) { showToast(validationError, 'error'); return; }
     setResolving(true);
     try {
       await apiFetch(`/api/v1/impediments/${impedimentId}/resolve`, {
         method: 'PATCH',
         body: JSON.stringify({
-          resolutionComment: resolutionComment.trim() || undefined,
+          resolutionComment: resolutionComment.trim(),
         }),
       });
       showToast('Impedimento resuelto exitosamente por el Scrum Master', 'success');
@@ -247,9 +250,12 @@ export function ImpedimentModal({
                               Resolución del Scrum Master (RF6 / HU #9)
                             </label>
                             <Textarea
+                              required
+                              minLength={3}
+                              maxLength={500}
                               value={resolutionComment}
                               onChange={(e) => setResolutionComment(e.target.value)}
-                              placeholder="Describe la solución o acuerdo alcanzado para desbloquear la tarea (opcional)..."
+                              placeholder="Describe la solución o acuerdo alcanzado para desbloquear la tarea (obligatorio, 3 a 500 caracteres)..."
                               rows={2}
                               className="text-[12px]"
                             />

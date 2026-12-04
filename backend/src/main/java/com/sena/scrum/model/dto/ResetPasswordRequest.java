@@ -12,6 +12,7 @@ import lombok.*;
 public class ResetPasswordRequest {
 
     @NotBlank(message = "El token de recuperación es obligatorio")
+    @Size(max = 128)
     private String token;
 
     @NotBlank(message = "La nueva contraseña es obligatoria")

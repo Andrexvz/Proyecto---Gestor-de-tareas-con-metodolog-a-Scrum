@@ -1,3 +1,4 @@
+import { averageVelocity as computeAverageVelocity, historicalSprints, tasksForSprint } from '../lib/metrics';
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -42,7 +43,11 @@ export interface MetricsViewProps {
   stories?: UserStory[];
 }
 
-export function MetricsView({ project, metrics, tasks, sprints = [], stories = [] }: MetricsViewProps) {
+export function MetricsView({ project, metrics: sourceMetrics, tasks, sprints = [], stories = [] }: MetricsViewProps) {
+  const metrics = useMemo(() => sourceMetrics.filter(m =>
+    !isSprintClosed(m.status) || m.historicalSnapshot === true
+  ).sort((a, b) => a.startDate.localeCompare(b.startDate) || a.sprintId - b.sprintId), [sourceMetrics]);
+  const unavailableHistory = sourceMetrics.length - metrics.length;
   const shouldReduceMotion = useReducedMotion();
 
   // Filters and Interactive State
@@ -53,7 +58,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
   const [activeKpiHelp, setActiveKpiHelp] = useState<string | null>(null);
 
   // Sprints breakdown by status
-  const closedMetrics = useMemo(() => metrics.filter((m) => isSprintClosed(m.status)), [metrics]);
+  const closedMetrics = useMemo(() => historicalSprints(metrics), [metrics]);
   const activeMetric = useMemo(() => metrics.find((m) => isSprintActive(m.status)), [metrics]);
   const planningMetrics = useMemo(() => metrics.filter((m) => isSprintPlanning(m.status)), [metrics]);
 
@@ -67,7 +72,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
     [closedMetrics]
   );
   const closedAverageVelocity =
-    closedMetrics.length > 0 ? Math.round(closedDeliveredPoints / closedMetrics.length) : 0;
+    closedMetrics.length > 0 ? closedDeliveredPoints / closedMetrics.length : 0;
 
   // Global Sprints calculations (all sprints in project)
   const allDeliveredPoints = useMemo(
@@ -94,26 +99,23 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
     return metrics.find((m) => m.sprintId === selectedSprintId) || null;
   }, [selectedSprintId, metrics]);
 
+  const selectionUnavailable = selectedSprintId !== "ALL" && !selectedMetric;
+
   // Effective values based on filter
-  const currentDelivered = selectedMetric ? selectedMetric.completedPoints : allDeliveredPoints;
-  const currentPlanned = selectedMetric ? selectedMetric.plannedPoints : allPlannedPoints;
+  const currentDelivered = selectedMetric ? selectedMetric.completedPoints : selectionUnavailable ? 0 : allDeliveredPoints;
+  const currentPlanned = selectedMetric ? selectedMetric.plannedPoints : selectionUnavailable ? 0 : allPlannedPoints;
   const completionRate =
     currentPlanned > 0 ? Math.round((currentDelivered / currentPlanned) * 100) : 0;
 
-  const currentTotalStories = selectedMetric ? selectedMetric.totalStories : allTotalStories;
+  const currentTotalStories = selectedMetric ? selectedMetric.totalStories : selectionUnavailable ? 0 : allTotalStories;
   const currentCompletedStories = selectedMetric
     ? selectedMetric.completedStories
-    : allCompletedStories;
+    : selectionUnavailable ? 0 : allCompletedStories;
   const storiesRate =
     currentTotalStories > 0 ? Math.round((currentCompletedStories / currentTotalStories) * 100) : 0;
 
-  // Average velocity displayed: prioritizes closed sprints when available
-  const averageVelocity =
-    closedMetrics.length > 0
-      ? closedAverageVelocity
-      : metrics.length > 0
-      ? Math.round(allDeliveredPoints / metrics.length)
-      : 0;
+  // Only recorded closed sprints form historical velocity.
+  const averageVelocity = computeAverageVelocity(metrics);
 
   const maxPoints = Math.max(
     10,
@@ -121,15 +123,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
   );
 
   // Filter tasks if a specific sprint is chosen and stories are available
-  const filteredTasks = useMemo(() => {
-    if (selectedSprintId === 'ALL' || stories.length === 0) {
-      return tasks;
-    }
-    const sprintStoryIds = new Set(
-      stories.filter((s) => s.sprintId === selectedSprintId).map((s) => s.id)
-    );
-    return tasks.filter((t) => sprintStoryIds.has(t.userStoryId));
-  }, [selectedSprintId, stories, tasks]);
+  const filteredTasks = useMemo(() => tasksForSprint(tasks, stories, selectedSprintId), [selectedSprintId, stories, tasks]);
 
   const statusCounts: Record<TaskStatus, number> = useMemo(
     () => ({
@@ -175,6 +169,8 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
 
   return (
     <div className="space-y-6">
+      {unavailableHistory > 0 && <p className="text-[12px] text-fog">{unavailableHistory} sprints cerrados sin histórico verificable; no se incluyen en los cálculos.</p>}
+      {selectionUnavailable && <p className="text-[12px] text-fog">Sin histórico de puntos para el sprint seleccionado. La distribución muestra sus tareas actuales.</p>}
       {/* Header & Controls */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-graphite/60">
         <div>
@@ -218,7 +214,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                 <option value="ALL" className="bg-carbon text-bone">
                   Todos los Sprints (Consolidado)
                 </option>
-                {metrics.map((m) => (
+                {sourceMetrics.map((m) => (
                   <option key={m.sprintId} value={m.sprintId} className="bg-carbon text-bone">
                     {m.sprintName} ({isSprintClosed(m.status) ? 'Concluido' : isSprintActive(m.status) ? 'Activo' : 'Planificación'})
                   </option>
@@ -291,7 +287,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                     <TrendingUp className="w-3.5 h-3.5" /> Cumplimiento de Compromiso (Say/Do)
                   </span>
                   <p className="text-mist leading-relaxed">
-                    Porcentaje de puntos completados frente a los puntos comprometidos en la Sprint Planning. Un ratio entre 85% y 115% indica una capacidad de estimación predecible y madura.
+                    Porcentaje de puntos completados frente al alcance actual o registrado al cierre. No existe una instantánea del compromiso inicial.
                   </p>
                 </div>
 
@@ -379,7 +375,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
               {currentDelivered}
             </span>
             <p className="text-[11px] text-fog mt-0.5">
-              De {currentPlanned} planificados
+              De {currentPlanned} puntos de alcance
               {selectedSprintId === 'ALL' ? ' en Sprints' : ''}
             </p>
           </div>
@@ -437,7 +433,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
           <div className="mt-2.5">
             <div className="flex items-baseline gap-1.5">
               <span className="font-display text-2xl font-bold text-bone font-mono">
-                {averageVelocity}
+                {averageVelocity === null ? 'Sin datos' : Number(averageVelocity.toFixed(2))}
               </span>
               <span className="text-[12px] text-iris-violet font-semibold">pts</span>
             </div>
@@ -511,7 +507,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                   : 'text-amber-400'
               }`}
             >
-              {completionRate}%
+              {currentPlanned > 0 ? completionRate + '%' : 'Sin puntos'}
             </span>
             <p className="text-[11px] text-fog mt-0.5 truncate">
               {selectedMetric
@@ -527,16 +523,16 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
             </span>
             <span className="font-mono text-mist">
               {completionRate >= 100
-                ? 'Objetivo superado'
+                ? 'Alcance completado'
                 : completionRate >= 85
-                ? 'En rango ideal'
+                ? 'Entrega parcial'
                 : 'En progreso'}
             </span>
           </div>
           {activeKpiHelp === 'completion' && (
             <div className="absolute inset-0 bg-obsidian/95 p-3 rounded-cards text-[11px] text-mist flex flex-col justify-between z-10 border border-signal-teal/40">
               <p>
-                Ratio de cumplimiento (Say/Do). Mide la proporción entre los Story Points entregados y los comprometidos inicialmente.
+                Proporción entre puntos entregados y alcance actual o registrado al cierre. Sin puntos de alcance, el porcentaje no está disponible.
               </p>
               <button
                 type="button"
@@ -671,13 +667,13 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
               <div className="flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-iris-violet" />
                 <h2 className="text-[14px] font-semibold text-bone">
-                  Velocidad por Sprint (Comprometidos vs Entregados)
+                  Puntos por Sprint (Alcance vs Entregados)
                 </h2>
               </div>
               <div className="flex items-center gap-3 text-[12px] text-fog">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm bg-smoke border border-graphite" />
-                  Planificados
+                  Alcance
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-r from-iris-violet to-signal-teal" />
@@ -719,14 +715,16 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                   const diff = row.completedPoints - row.plannedPoints;
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={row.sprintId}
+                      aria-pressed={isSelected}
                       onMouseEnter={() => setActiveTooltip(row)}
                       onMouseLeave={() => setActiveTooltip(null)}
                       onClick={() =>
                         setSelectedSprintId(selectedSprintId === row.sprintId ? 'ALL' : row.sprintId)
                       }
-                      className={`p-3 rounded-inputs transition-all cursor-pointer border ${
+                      className={`w-full text-left p-3 rounded-inputs transition-all cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-teal/70 ${
                         isSelected
                           ? 'bg-obsidian border-iris-violet/70 shadow-glow'
                           : isHovered
@@ -779,7 +777,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                               animate={{ width: `${plannedW}%` }}
                               transition={{ duration: 0.5, ease: 'easeOut' }}
                               className="h-full bg-smoke/80 rounded-pills"
-                              title={`Planificados: ${row.plannedPoints} pts`}
+                              title={`Alcance: ${row.plannedPoints} pts`}
                             />
                           </div>
                           <span className="text-[10px] text-fog font-mono w-10 text-right">
@@ -820,7 +818,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                           </span>
                         </div>
                       )}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -864,8 +862,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                   <svg
                     className="w-full h-full -rotate-90 transform drop-shadow-md"
                     viewBox="0 0 200 200"
-                    aria-label="Gráfico Donut de tareas por estado"
-                    role="img"
+                    aria-hidden="true"
                   >
                     {/* Background Ring */}
                     <circle
@@ -925,14 +922,16 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                   {donutSegments.map((seg) => {
                     const isSelected = activeTaskSlice === seg.key;
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={seg.key}
+                        aria-pressed={isSelected}
                         onMouseEnter={() => setActiveTaskSlice(seg.key)}
                         onMouseLeave={() => setActiveTaskSlice(null)}
                         onClick={() =>
                           setActiveTaskSlice(activeTaskSlice === seg.key ? null : seg.key)
                         }
-                        className={`flex items-center justify-between gap-2 p-2 rounded-inputs transition-all cursor-pointer border ${
+                        className={`w-full text-left flex items-center justify-between gap-2 p-2 rounded-inputs transition-all cursor-pointer border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-teal/70 ${
                           isSelected
                             ? 'bg-obsidian border-graphite shadow-subtle'
                             : 'bg-obsidian/40 border-transparent hover:bg-obsidian/80'
@@ -942,6 +941,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                           <span
                             className="w-3 h-3 rounded-sm shrink-0 shadow-sm"
                             style={{ backgroundColor: seg.color }}
+                            aria-hidden="true"
                           />
                           <span className="text-[12px] font-medium text-mist truncate">
                             {seg.label}
@@ -951,10 +951,28 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                           <strong className="text-bone">{seg.count}</strong>{' '}
                           <span className="text-[10px]">({seg.percent}%)</span>
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
+                <table className="sr-only" aria-label="Resumen accesible de distribución de tareas">
+                  <thead>
+                    <tr>
+                      <th scope="col">Estado</th>
+                      <th scope="col">Tareas</th>
+                      <th scope="col">Porcentaje</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {donutSegments.map((seg) => (
+                      <tr key={seg.key}>
+                        <td>{seg.label}</td>
+                        <td>{seg.count}</td>
+                        <td>{seg.percent}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
@@ -974,7 +992,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
           <div className="flex items-center gap-2">
             <LineChart className="w-4 h-4 text-amber-400" />
             <h2 className="text-[14px] font-semibold text-bone">
-              Progresión Histórica y Ritmo de Entrega (Burndown Trend)
+              Historial de puntos al cierre
             </h2>
           </div>
           <span className="text-[12px] text-fog">
@@ -990,19 +1008,19 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
               Evolución de Entrega y Tendencia por Ciclos Iterativos
             </p>
             <p className="leading-relaxed text-fog">
-              Nota metodológica Scrum: Un <em>Burndown Chart</em> diario requiere registros de quema de horas o tareas día tras día. Para garantizar máxima precisión sin inferencias artificiales, Agile Velocity presenta la progresión real de quema de Story Points entre ciclos consecutivos de Sprints concluidos y activos.
+              Burndown y Burnup diarios: sin datos disponibles. No existen registros diarios de alcance y entrega. La comparativa usa puntos registrados al cierre, no representa una curva diaria ni el compromiso inicial. Los conteos de historias reflejan su pertenencia actual.
             </p>
           </div>
         </div>
 
         {/* Historical Sprint Cards */}
-        {metrics.length > 0 && (
+        {closedMetrics.length > 0 && (
           <div className="space-y-3">
             <p className="text-[12px] text-fog">
               Comparativa de Story Points planificados y completados a través de los ciclos iterativos:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-              {metrics.map((row, idx) => {
+              {closedMetrics.map((row, idx) => {
                 const diff = row.completedPoints - row.plannedPoints;
                 const isPositive = diff >= 0;
                 const rate =
@@ -1062,7 +1080,7 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
             Historial Consolidado de Sprints
           </h3>
           <span className="text-[12px] text-fog font-mono">
-            {metrics.length} {metrics.length === 1 ? 'Registro' : 'Registros'}
+            {sourceMetrics.length} {sourceMetrics.length === 1 ? 'Registro' : 'Registros'}
           </span>
         </div>
 
@@ -1074,20 +1092,28 @@ export function MetricsView({ project, metrics, tasks, sprints = [], stories = [
                 <th className="py-3 px-4">Estado</th>
                 <th className="py-3 px-4">Fechas de Ejecución</th>
                 <th className="py-3 px-4 text-right">Historias (Completadas/Total)</th>
-                <th className="py-3 px-4 text-right">Points Planificados</th>
+                <th className="py-3 px-4 text-right">Puntos de alcance / al cierre</th>
                 <th className="py-3 px-4 text-right">Points Entregados</th>
                 <th className="py-3 px-4 text-right">Efectividad</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-graphite/50 text-[13px]">
-              {metrics.length === 0 ? (
+              {sourceMetrics.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-[12px] text-fog">
                     No hay Sprints registrados en este proyecto.
                   </td>
                 </tr>
               ) : (
-                metrics.map((row) => {
+                sourceMetrics.map((row) => {
+                  if (isSprintClosed(row.status) && row.historicalSnapshot !== true) return (
+                    <tr key={row.sprintId} className="hover:bg-obsidian/40 transition-colors">
+                      <td className="py-3 px-4 font-medium text-bone">{row.sprintName}</td>
+                      <td className="py-3 px-4"><SprintStatusText status={row.status} /></td>
+                      <td className="py-3 px-4 text-fog">{row.startDate} → {row.endDate}</td>
+                      <td colSpan={4} className="py-3 px-4 text-fog">Sin histórico verificable</td>
+                    </tr>
+                  );
                   const rate =
                     row.plannedPoints > 0
                       ? Math.round((row.completedPoints / row.plannedPoints) * 100)

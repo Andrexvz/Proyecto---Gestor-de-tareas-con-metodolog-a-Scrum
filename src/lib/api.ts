@@ -35,9 +35,20 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL)
+export const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL)
   ? String(import.meta.env.VITE_API_BASE_URL).replace(/\/$/, '')
   : '';
+
+export function resolveApiUrl(path: string): string {
+  return path.startsWith('http') ? path : `${API_BASE}${path}`;
+}
+
+export function handleUnauthorized(message?: string) {
+  setStoredToken(null);
+  onUnauthorizedHandler?.(
+    message || 'Tu sesión ha expirado. Por favor, ingresa nuevamente'
+  );
+}
 
 export async function apiFetch<T>(
   path: string,
@@ -52,7 +63,7 @@ export async function apiFetch<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
+  const url = resolveApiUrl(path);
   const response = await fetch(url, {
     ...options,
     headers,
@@ -62,10 +73,7 @@ export async function apiFetch<T>(
 
   if (!response.ok) {
     if (response.status === 401 && !options.skipAuthRedirect) {
-      setStoredToken(null);
-      onUnauthorizedHandler?.(
-        data?.message || data?.error || 'Tu sesión ha expirado. Por favor, ingresa nuevamente'
-      );
+      handleUnauthorized(data?.message || data?.error);
     }
     let errorMessage = data?.message || data?.error;
     if (data?.validationErrors && typeof data.validationErrors === 'object') {

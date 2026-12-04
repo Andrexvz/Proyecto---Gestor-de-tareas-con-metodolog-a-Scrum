@@ -15,7 +15,7 @@ import com.sena.scrum.model.enums.SprintStatus;
 import com.sena.scrum.repository.ProjectMembershipRepository;
 import com.sena.scrum.repository.SprintRepository;
 import com.sena.scrum.repository.UserStoryRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,14 +27,40 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class SprintService {
+
+    private final ProjectAuthorizationService authorization;
 
     private final SprintRepository sprintRepository;
     private final ProjectService projectService;
     private final UserStoryRepository userStoryRepository;
-    private final ProjectMembershipRepository membershipRepository;
     private final AuditLogService auditLogService;
+
+    @Autowired
+    public SprintService(
+            ProjectAuthorizationService authorization,
+            SprintRepository sprintRepository,
+            ProjectService projectService,
+            UserStoryRepository userStoryRepository,
+            AuditLogService auditLogService
+    ) {
+        this.authorization = authorization;
+        this.sprintRepository = sprintRepository;
+        this.projectService = projectService;
+        this.userStoryRepository = userStoryRepository;
+        this.auditLogService = auditLogService;
+    }
+
+    public SprintService(
+            ProjectAuthorizationService authorization,
+            SprintRepository sprintRepository,
+            ProjectService projectService,
+            UserStoryRepository userStoryRepository,
+            ProjectMembershipRepository ignoredMembershipRepository,
+            AuditLogService auditLogService
+    ) {
+        this(authorization, sprintRepository, projectService, userStoryRepository, auditLogService);
+    }
 
     @Transactional(readOnly = true)
     public List<SprintResponse> getSprintsByProject(Long projectId) {
@@ -52,6 +78,7 @@ public class SprintService {
 
     @Transactional
     public SprintResponse createSprint(SprintRequest request) {
+        authorization.requireRoles(request.getProjectId(), ScrumRole.SCRUM_MASTER, ScrumRole.PRODUCT_OWNER);
         Project project = projectService.findEntityById(request.getProjectId());
 
         if (request.getEndDate().isBefore(request.getStartDate())) {
@@ -78,6 +105,8 @@ public class SprintService {
     @Transactional
     public SprintResponse updateSprint(Long id, SprintRequest request) {
         Sprint sprint = findEntityById(id);
+        authorization.requireRoles(sprint.getProject().getId(), ScrumRole.SCRUM_MASTER, ScrumRole.PRODUCT_OWNER);
+        if (request.getProjectId() != null) authorization.requireSameProject(sprint.getProject().getId(), request.getProjectId());
 
         if (request.getEndDate().isBefore(request.getStartDate())) {
             throw new BusinessRuleException("La fecha de fin del Sprint no puede ser anterior a la de inicio.");
@@ -103,6 +132,7 @@ public class SprintService {
     @Transactional
     public SprintResponse startSprint(Long id) {
         Sprint sprint = findEntityById(id);
+        authorization.requireRoles(sprint.getProject().getId(), ScrumRole.SCRUM_MASTER);
         if (sprint.getStatus() == SprintStatus.ACTIVE) {
             return mapToResponse(sprint);
         }
@@ -112,6 +142,7 @@ public class SprintService {
 
     @Transactional
     public SprintCloseResponse closeSprint(Long id, SprintCloseRequest request, User actor) {
+        authorization.requireActor(actor);
         Sprint sprint = findEntityById(id);
 
         if (sprint.getStatus() == SprintStatus.COMPLETED || sprint.getStatus() == SprintStatus.CLOSED) {
@@ -141,6 +172,7 @@ public class SprintService {
         Sprint targetSprint = null;
         if ("NEXT_SPRINT".equalsIgnoreCase(request.getDestination()) && request.getTargetSprintId() != null) {
             targetSprint = findEntityById(Objects.requireNonNull(request.getTargetSprintId()));
+            authorization.requireSameProject(sprint.getProject().getId(), targetSprint.getProject().getId());
             if (targetSprint.getStatus() == SprintStatus.COMPLETED || targetSprint.getStatus() == SprintStatus.CLOSED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "El Sprint de destino no puede estar cerrado");
             }
@@ -184,19 +216,14 @@ public class SprintService {
     }
 
     private void validateCanCloseSprint(User user, Long projectId) {
-        if ("ADMIN".equals(user.getGlobalRole())) return;
-        boolean isSm = membershipRepository.findByProjectIdAndUserId(projectId, user.getId())
-                .map(m -> m.getScrumRole() == ScrumRole.SCRUM_MASTER)
-                .orElse(false);
-        if (!isSm) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Solo el Scrum Master asignado al proyecto puede cerrar Sprints (RF6 / HU #10)");
-        }
+        authorization.requireActor(user);
+        authorization.requireRoles(projectId, ScrumRole.SCRUM_MASTER);
     }
 
     @Transactional
     public SprintResponse updateSprintStatus(Long id, SprintStatus newStatus) {
         Sprint sprint = findEntityById(id);
+        authorization.requireRoles(sprint.getProject().getId(), ScrumRole.SCRUM_MASTER);
         applyStatusTransition(sprint, newStatus);
         return mapToResponse(sprintRepository.save(Objects.requireNonNull(sprint)));
     }
@@ -214,6 +241,8 @@ public class SprintService {
                 throw new BusinessRuleException("Regla Scrum: Solo puede existir un único Sprint activo por proyecto a la vez.");
             }
             sprint.setStatus(SprintStatus.ACTIVE);
+            auditLogService.logEvent(authorization.currentUser(), "SPRINT_STARTED", "SPRINT",
+                    String.valueOf(sprint.getId()), "Inicio del Sprint");
             sprint.setClosedAt(null);
         } else if (newStatus == SprintStatus.COMPLETED || newStatus == SprintStatus.CLOSED) {
             sprint.setStatus(SprintStatus.CLOSED);
@@ -221,6 +250,14 @@ public class SprintService {
 
             // Regla Canónica Scrum: Historias no completadas regresan automáticamente al Product Backlog
             List<UserStory> sprintStories = userStoryRepository.findBySprintId(sprint.getId());
+            int planned = sprintStories.stream().mapToInt(st -> Objects.requireNonNullElse(st.getStoryPoints(), 0)).sum();
+            int delivered = sprintStories.stream().filter(st -> Boolean.TRUE.equals(st.getIsCompleted()))
+                    .mapToInt(st -> Objects.requireNonNullElse(st.getStoryPoints(), 0)).sum();
+            sprint.setPlannedPoints(planned);
+            sprint.setDeliveredPoints(delivered);
+            sprint.setVelocity(delivered);
+            auditLogService.logEvent(authorization.currentUser(), "SPRINT_CLOSED", "SPRINT",
+                    String.valueOf(sprint.getId()), "Cierre del Sprint. Puntos entregados: " + delivered);
             for (UserStory story : sprintStories) {
                 if (!Boolean.TRUE.equals(story.getIsCompleted())) {
                     story.setSprint(null);
@@ -236,6 +273,7 @@ public class SprintService {
     @Transactional
     public void deleteSprint(Long id) {
         Sprint sprint = findEntityById(id);
+        authorization.requireRoles(sprint.getProject().getId(), ScrumRole.SCRUM_MASTER);
         // Si tiene historias, las liberamos al Product Backlog antes de eliminar
         List<UserStory> stories = userStoryRepository.findBySprintId(id);
         for (UserStory story : stories) {
@@ -246,8 +284,10 @@ public class SprintService {
     }
 
     public Sprint findEntityById(Long id) {
-        return sprintRepository.findById(Objects.requireNonNull(id))
+        Sprint sprint = sprintRepository.findById(Objects.requireNonNull(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Sprint no encontrado con ID: " + id));
+        authorization.requireRead(sprint.getProject().getId());
+        return sprint;
     }
 
     private SprintResponse mapToResponse(Sprint sprint) {

@@ -18,6 +18,7 @@
   --color-signal-teal: #19D9E8;
   --color-iris-violet: #A855F7;
   --color-lavender: #C084FC;
+  --color-amber-alert: #FBBF24;
 
   /* Typography */
   --font-inter-variable: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -98,6 +99,7 @@
   --color-signal-teal: #19D9E8;
   --color-iris-violet: #A855F7;
   --color-lavender: #C084FC;
+  --color-amber-alert: #FBBF24;
 
   /* Typography — Font Families */
   --font-inter-variable: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -246,7 +248,38 @@
   will-change: opacity;
 }
 
-/* Neon Glow & Card Utilities */
+.animate-gpu-pulse {
+  animation: gpu-pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  will-change: opacity;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.18s ease-out both;
+}
+
+.bg-iris-violet.text-paper,
+.bg-iris-violet .text-paper {
+  background-color: #7c3aed;
+  color: #ffffff;
+}
+
+.bg-coral-red\/15.text-coral-red {
+  color: #fda4af;
+}
+.shadow-glow {
+  box-shadow: 0 0 24px -4px rgba(168, 85, 247, 0.28), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
 .neon-glow-cyan {
   box-shadow: 0 0 15px rgba(25, 217, 232, 0.35);
 }
@@ -309,19 +342,68 @@
 .bg-\[\#DC2626\] { background-color: var(--color-coral-red) !important; }
 .hover\:bg-\[\#B91C1C\]:hover { background-color: #e11d48 !important; }
 
-/* Light Mode Theme Overrides */
+/* Light Mode Theme Overrides (WCAG AA contrast >= 4.5:1 on #ffffff / #f1f5f9 / #f8fafc) */
 [data-theme="light"] {
   --color-void: #f8fafc;
   --color-carbon: #ffffff;
   --color-obsidian: #f1f5f9;
   --color-graphite: #e2e8f0;
   --color-smoke: #cbd5e1;
-  --color-ash: #94a3b8;
-  --color-fog: #64748b;
+  --color-ash: #526075;
+  --color-fog: #475569;
   --color-mist: #334155;
   --color-bone: #0f172a;
   --color-paper: #020617;
+  --color-acid-lime: #b45309;
+  --color-pulse-green: #065f46;
+  --color-coral-red: #be123c;
+  --color-signal-teal: #0c5e75;
+  --color-iris-violet: #6d28d9;
+  --color-lavender: #7e22ce;
+  --color-amber-alert: #b45309;
+  --surface-void: #f8fafc;
+  --surface-carbon: #ffffff;
+  --surface-obsidian: #f1f5f9;
+  --surface-slate: #e2e8f0;
   color-scheme: light;
+  accent-color: var(--color-signal-teal);
+  scrollbar-color: var(--color-smoke) var(--color-void);
+}
+
+[data-theme="light"] ::selection {
+  background-color: rgba(14, 116, 144, 0.2);
+  color: var(--color-paper);
+}
+
+[data-theme="light"] .neon-card {
+  background-color: var(--color-carbon);
+  border: 1px solid var(--color-graphite);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .neon-card:hover {
+  border-color: rgba(14, 116, 144, 0.45);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1), 0 0 12px rgba(14, 116, 144, 0.08);
+}
+
+[data-theme="light"] .outer-neon-frame {
+  border: 1px solid var(--color-graphite);
+  box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .shadow-glow {
+  box-shadow: 0 0 20px -4px rgba(109, 40, 217, 0.18), 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .bg-iris-violet.text-paper,
+[data-theme="light"] .bg-coral-red.text-paper,
+[data-theme="light"] .bg-iris-violet .text-paper,
+[data-theme="light"] .bg-coral-red .text-paper {
+  color: #ffffff;
+}
+
+[data-theme="light"] .bg-coral-red\/15.text-coral-red {
+  color: var(--color-coral-red);
 }
 
 [data-theme="light"] select option {
@@ -337,4 +419,18 @@
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reduced-motion="system"] *,
+  [data-reduced-motion="system"] *::before,
+  [data-reduced-motion="system"] *::after,
+  :root:not([data-reduced-motion="normal"]) .animate-gpu-pulse,
+  :root:not([data-reduced-motion="normal"]) .animate-fadeIn,
+  :root:not([data-reduced-motion="normal"]) .skeleton-wave {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

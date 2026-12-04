@@ -1,0 +1,6 @@
+# Explicit development-only diagnostics; secrets still come from the environment.
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

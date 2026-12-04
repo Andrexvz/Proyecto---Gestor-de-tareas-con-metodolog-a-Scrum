@@ -4,14 +4,19 @@ import com.sena.scrum.model.dto.AiStoryGenerateRequest;
 import com.sena.scrum.model.dto.AiStoryGenerateResponse;
 import com.sena.scrum.model.enums.StoryPriority;
 import org.springframework.stereotype.Service;
+import lombok.RequiredArgsConstructor;
+import com.sena.scrum.model.enums.ScrumRole;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class AiStoryService {
+    private final ProjectAuthorizationService authorization;
 
     public AiStoryGenerateResponse generateStoryWithAi(AiStoryGenerateRequest request) {
+        authorization.requireRoles(request.getProjectId(), ScrumRole.PRODUCT_OWNER, ScrumRole.SCRUM_MASTER);
         String prompt = request.getPrompt() != null ? request.getPrompt().trim() : "";
         String role = (request.getUserRole() != null && !request.getUserRole().isBlank())
                 ? request.getUserRole().trim()

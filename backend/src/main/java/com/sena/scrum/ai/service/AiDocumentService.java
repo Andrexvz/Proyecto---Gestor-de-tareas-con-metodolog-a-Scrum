@@ -13,6 +13,7 @@ import org.w3c.dom.NodeList;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -31,6 +32,9 @@ import java.util.zip.ZipInputStream;
 public class AiDocumentService {
 
     private static final long MAX_FILE_BYTES = 5L * 1024L * 1024L; // 5 MB
+    private static final int MAX_ZIP_ENTRIES = 256;
+    private static final int MAX_ENTRY_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_EXPANDED_BYTES = 12 * 1024 * 1024;
     private static final int MAX_EXTRACTED_CHARS = 18_000;
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("txt", "md", "csv", "docx", "xlsx", "pdf");
 
@@ -53,7 +57,13 @@ public class AiDocumentService {
         }
 
         try {
-            byte[] bytes = file.getBytes();
+            byte[] bytes;
+            try (InputStream input = file.getInputStream()) {
+                bytes = input.readNBytes((int) MAX_FILE_BYTES + 1);
+            }
+            if (bytes.length > MAX_FILE_BYTES) {
+                throw new AiProviderException("El archivo excede el limite de 5 MB.", 413, "FILE_TOO_LARGE");
+            }
             String rawText = switch (ext) {
                 case "txt", "md", "csv" -> new String(bytes, StandardCharsets.UTF_8);
                 case "docx" -> extractDocxText(bytes);
@@ -79,79 +89,92 @@ public class AiDocumentService {
         } catch (AiProviderException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("[AiDocumentService] Failed parsing {}: {}", originalName, e.getMessage());
+            log.warn("[AiDocumentService] Rejected malformed document ({})", e.getClass().getSimpleName());
             throw new AiProviderException("No se pudo leer el contenido del documento de forma segura.", 400, "FILE_PARSE_ERROR");
         }
     }
 
-    private String extractDocxText(byte[] bytes) throws Exception {
-        StringBuilder sb = new StringBuilder();
-        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+    /** Bound every entry, including entries not needed for text extraction. */
+    private Map<String, byte[]> readOfficeArchive(byte[] bytes) throws Exception {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        Set<String> seen = new HashSet<>();
+        int total = 0;
+        int count = 0;
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                if ("word/document.xml".equals(entry.getName())) {
-                    Document doc = parseXmlSafely(zis);
-                    NodeList paragraphs = doc.getElementsByTagNameNS("*", "p");
-                    for (int i = 0; i < paragraphs.getLength(); i++) {
-                        String line = paragraphs.item(i).getTextContent();
-                        if (line != null && !line.isBlank()) {
-                            sb.append(line.trim()).append("\n");
-                        }
-                    }
-                    break;
+            while ((entry = zip.getNextEntry()) != null) {
+                if (++count > MAX_ZIP_ENTRIES || !seen.add(entry.getName())) {
+                    throw new AiProviderException("Archivo ZIP invalido o con demasiadas entradas.", 400, "ZIP_LIMIT_EXCEEDED");
                 }
+                ByteArrayOutputStream data = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int length;
+                int expanded = 0;
+                while ((length = zip.read(buffer)) != -1) {
+                    expanded += length;
+                    total += length;
+                    if (expanded > MAX_ENTRY_BYTES || total > MAX_EXPANDED_BYTES) {
+                        throw new AiProviderException("El contenido descomprimido excede el limite permitido.", 413, "ZIP_LIMIT_EXCEEDED");
+                    }
+                    data.write(buffer, 0, length);
+                }
+                String name = entry.getName();
+                if (name.equals("word/document.xml") || name.equals("xl/sharedStrings.xml")
+                        || name.matches("xl/worksheets/sheet[0-9]+\\.xml")) {
+                    entries.put(name, data.toByteArray());
+                }
+                zip.closeEntry();
             }
         }
-        return sb.toString();
+        if (count == 0) throw new IllegalArgumentException("Not an Office archive");
+        return entries;
+    }
+
+    private String extractDocxText(byte[] bytes) throws Exception {
+        byte[] xml = readOfficeArchive(bytes).get("word/document.xml");
+        if (xml == null) throw new IllegalArgumentException("Missing document");
+        Document doc = parseXmlSafely(new ByteArrayInputStream(xml));
+        NodeList paragraphs = doc.getElementsByTagNameNS("*", "p");
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < paragraphs.getLength() && text.length() <= MAX_EXTRACTED_CHARS; i++) {
+            text.append(paragraphs.item(i).getTextContent()).append("\n");
+        }
+        return text.toString();
     }
 
     private String extractXlsxText(byte[] bytes) throws Exception {
+        Map<String, byte[]> entries = readOfficeArchive(bytes);
         List<String> sharedStrings = new ArrayList<>();
-        List<String> sheetXmls = new ArrayList<>();
-
-        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(bytes))) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                if ("xl/sharedStrings.xml".equals(entry.getName())) {
-                    Document doc = parseXmlSafely(zis);
-                    NodeList si = doc.getElementsByTagNameNS("*", "si");
-                    for (int i = 0; i < si.getLength(); i++) {
-                        sharedStrings.add(si.item(i).getTextContent());
-                    }
-                } else if (entry.getName().startsWith("xl/worksheets/sheet") && entry.getName().endsWith(".xml")) {
-                    sheetXmls.add(new String(zis.readAllBytes(), StandardCharsets.UTF_8));
-                }
-            }
+        if (entries.containsKey("xl/sharedStrings.xml")) {
+            Document shared = parseXmlSafely(new ByteArrayInputStream(entries.get("xl/sharedStrings.xml")));
+            NodeList strings = shared.getElementsByTagNameNS("*", "si");
+            for (int i = 0; i < strings.getLength(); i++) sharedStrings.add(strings.item(i).getTextContent());
         }
-
-        StringBuilder sb = new StringBuilder();
-        int sheetIdx = 1;
-        for (String xml : sheetXmls) {
-            sb.append("--- Hoja ").append(sheetIdx++).append(" ---\n");
-            Document doc = parseXmlSafely(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
-            NodeList rows = doc.getElementsByTagNameNS("*", "row");
-            for (int r = 0; r < rows.getLength(); r++) {
+        StringBuilder text = new StringBuilder();
+        boolean foundSheet = false;
+        for (var entry : entries.entrySet()) {
+            if (!entry.getKey().startsWith("xl/worksheets/")) continue;
+            foundSheet = true;
+            Document sheet = parseXmlSafely(new ByteArrayInputStream(entry.getValue()));
+            NodeList rows = sheet.getElementsByTagNameNS("*", "row");
+            for (int r = 0; r < rows.getLength() && text.length() <= MAX_EXTRACTED_CHARS; r++) {
                 NodeList cells = rows.item(r).getChildNodes();
-                List<String> rowVals = new ArrayList<>();
-                for (int c = 0; c < cells.getLength(); c++) {
+                for (int c = 0; c < cells.getLength() && text.length() <= MAX_EXTRACTED_CHARS; c++) {
                     var cell = cells.item(c);
                     if (cell.getAttributes() == null) continue;
-                    var typeAttr = cell.getAttributes().getNamedItem("t");
-                    String val = cell.getTextContent() != null ? cell.getTextContent().trim() : "";
-                    if (typeAttr != null && "s".equals(typeAttr.getNodeValue()) && !val.isEmpty()) {
-                        try {
-                            int idx = Integer.parseInt(val);
-                            if (idx >= 0 && idx < sharedStrings.size()) val = sharedStrings.get(idx);
-                        } catch (NumberFormatException ignored) {}
+                    var type = cell.getAttributes().getNamedItem("t");
+                    String value = cell.getTextContent().trim();
+                    if (type != null && "s".equals(type.getNodeValue())) {
+                        try { value = sharedStrings.get(Integer.parseInt(value)); }
+                        catch (NumberFormatException | IndexOutOfBoundsException ignored) { value = ""; }
                     }
-                    if (!val.isEmpty()) rowVals.add(val);
+                    if (!value.isEmpty()) text.append(value).append(" | ");
                 }
-                if (!rowVals.isEmpty()) {
-                    sb.append(String.join(" | ", rowVals)).append("\n");
-                }
+                text.append("\n");
             }
         }
-        return sb.toString();
+        if (!foundSheet) throw new IllegalArgumentException("Missing worksheet");
+        return text.toString();
     }
 
     private String extractPdfTextBasic(byte[] bytes) {
@@ -182,6 +205,8 @@ public class AiDocumentService {
         dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
         dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        dbf.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        dbf.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
         dbf.setXIncludeAware(false);
         dbf.setExpandEntityReferences(false);
         return dbf.newDocumentBuilder().parse(new NonClosingInputStream(is));

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useDialogA11y } from '../lib/useDialogA11y';
 import {
   Sparkles,
   Layers,
@@ -196,7 +197,10 @@ export function OnboardingModal({ open, user, onClose }: OnboardingModalProps) {
     setCurrentStep((prev) => Math.max(prev - 1, 0));
   };
 
-  // Keyboard accessibility (ArrowRight -> Next, ArrowLeft -> Prev, Escape -> Close/Skip)
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogA11y({ open, onClose: markCompleted, dialogRef });
+
+  // Keyboard step navigation (ArrowRight -> Next, ArrowLeft -> Prev)
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -206,9 +210,6 @@ export function OnboardingModal({ open, user, onClose }: OnboardingModalProps) {
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         handlePrev();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        markCompleted();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -241,6 +242,8 @@ export function OnboardingModal({ open, user, onClose }: OnboardingModalProps) {
       aria-labelledby="onboarding-modal-title"
     >
       <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
         initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
         animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
         exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}

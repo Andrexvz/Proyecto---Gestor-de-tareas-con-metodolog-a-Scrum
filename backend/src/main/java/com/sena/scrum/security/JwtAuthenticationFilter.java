@@ -55,9 +55,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 }
             }
-        } catch (Exception e) {
-            // Token inválido o expirado: continuar la cadena de filtros sin autenticar
-            logger.warn("No se pudo autenticar el token JWT: " + e.getMessage());
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException |
+                 org.springframework.security.core.userdetails.UsernameNotFoundException e) {
+            // Do not log parser messages: these can contain bearer token material.
+            SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);

@@ -32,7 +32,7 @@ public class ProjectMembershipController {
     }
 
     @PostMapping({"/api/v1/projects/{projectId}/memberships", "/api/v1/projects/{projectId}/members"})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER', 'PRODUCT_OWNER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Asignar rol Scrum a miembro", description = "Asocia o actualiza el rol de un usuario en el proyecto.")
     public ResponseEntity<Map<String, Object>> upsertMembership(
             @PathVariable Long projectId,
@@ -43,7 +43,7 @@ public class ProjectMembershipController {
     }
 
     @DeleteMapping({"/api/v1/projects/{projectId}/memberships/{userId}", "/api/v1/projects/{projectId}/members/{userId}"})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'SCRUM_MASTER')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Desvincular miembro de proyecto", description = "Elimina la membresía de un usuario en el proyecto.")
     public ResponseEntity<Void> deleteMembership(
             @PathVariable Long projectId,

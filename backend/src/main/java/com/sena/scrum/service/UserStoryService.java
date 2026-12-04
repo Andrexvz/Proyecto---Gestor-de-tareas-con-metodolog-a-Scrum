@@ -8,6 +8,7 @@ import com.sena.scrum.model.entity.Sprint;
 import com.sena.scrum.model.entity.Task;
 import com.sena.scrum.model.entity.UserStory;
 import com.sena.scrum.model.enums.StoryPriority;
+import com.sena.scrum.model.enums.ScrumRole;
 import com.sena.scrum.model.enums.TaskStatus;
 import com.sena.scrum.repository.UserStoryRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class UserStoryService {
+
+    private final ProjectAuthorizationService authorization;
 
     private final UserStoryRepository userStoryRepository;
     private final ProjectService projectService;
@@ -59,14 +62,18 @@ public class UserStoryService {
 
     @Transactional
     public UserStoryResponse createStory(UserStoryRequest request) {
+        authorization.requireRoles(request.getProjectId(), ScrumRole.PRODUCT_OWNER);
         Project project = projectService.findEntityById(request.getProjectId());
         Sprint sprint = null;
         if (request.getSprintId() != null) {
             sprint = sprintService.findEntityById(request.getSprintId());
+            authorization.requireSameProject(project.getId(), sprint.getProject().getId());
         }
         com.sena.scrum.model.entity.Epic epic = null;
         if (request.getEpicId() != null) {
-            epic = epicRepository.findById(Objects.requireNonNull(request.getEpicId())).orElse(null);
+            epic = epicRepository.findById(Objects.requireNonNull(request.getEpicId()))
+                    .orElseThrow(() -> new ResourceNotFoundException("Epica no encontrada"));
+            authorization.requireSameProject(project.getId(), epic.getProject().getId());
         }
 
         String code = request.getCode();
@@ -98,14 +105,24 @@ public class UserStoryService {
     @Transactional
     public UserStoryResponse updateStory(Long id, UserStoryRequest request) {
         UserStory story = findEntityById(id);
+        authorization.requireRoles(story.getProject().getId(), ScrumRole.PRODUCT_OWNER, ScrumRole.SCRUM_MASTER);
+        if (request.getProjectId() != null) authorization.requireSameProject(story.getProject().getId(), request.getProjectId());
 
         if (request.getSprintId() != null) {
             Sprint sprint = sprintService.findEntityById(request.getSprintId());
+            authorization.requireSameProject(story.getProject().getId(), sprint.getProject().getId());
             story.setSprint(sprint);
         }
 
+        if (request.isEpicIdSet() && request.getEpicId() == null) story.setEpic(null);
+        if (request.getStoryPoints() != null && request.getStoryPoints() < 0) throw new com.sena.scrum.exception.BusinessRuleException("Los puntos no pueden ser negativos");
+        if (request.getDescription() != null && request.getDescription().isBlank()) throw new com.sena.scrum.exception.BusinessRuleException("La descripción es requerida");
+        if (request.getTitle() != null && request.getTitle().isBlank()) throw new com.sena.scrum.exception.BusinessRuleException("El título es requerido");
         if (request.getEpicId() != null) {
-            story.setEpic(epicRepository.findById(Objects.requireNonNull(request.getEpicId())).orElse(null));
+            com.sena.scrum.model.entity.Epic epic = epicRepository.findById(Objects.requireNonNull(request.getEpicId()))
+                    .orElseThrow(() -> new ResourceNotFoundException("Epica no encontrada"));
+            authorization.requireSameProject(story.getProject().getId(), epic.getProject().getId());
+            story.setEpic(epic);
         }
 
         if (request.getCode() != null && !request.getCode().isBlank()) {
@@ -136,8 +153,10 @@ public class UserStoryService {
     @Transactional
     public UserStoryResponse assignStoryToSprint(Long storyId, Long sprintId) {
         UserStory story = findEntityById(storyId);
+        authorization.requireRoles(story.getProject().getId(), ScrumRole.PRODUCT_OWNER, ScrumRole.SCRUM_MASTER);
         if (sprintId != null) {
             Sprint sprint = sprintService.findEntityById(sprintId);
+            authorization.requireSameProject(story.getProject().getId(), sprint.getProject().getId());
             story.setSprint(sprint);
         } else {
             story.setSprint(null); // Regresa al Product Backlog
@@ -148,12 +167,15 @@ public class UserStoryService {
     @Transactional
     public void deleteStory(Long id) {
         UserStory story = findEntityById(id);
+        authorization.requireRoles(story.getProject().getId(), ScrumRole.PRODUCT_OWNER);
         userStoryRepository.delete(Objects.requireNonNull(story));
     }
 
     public UserStory findEntityById(Long id) {
-        return userStoryRepository.findById(Objects.requireNonNull(id))
+        UserStory story = userStoryRepository.findById(Objects.requireNonNull(id))
                 .orElseThrow(() -> new ResourceNotFoundException("Historia de usuario no encontrada con ID: " + id));
+        authorization.requireRead(story.getProject().getId());
+        return story;
     }
 
     private UserStoryResponse mapToResponse(UserStory story) {
