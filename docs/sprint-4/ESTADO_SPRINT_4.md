@@ -482,3 +482,16 @@ Ejecutar la suite completa de regresión de backend y frontend (incluyendo las s
 - **Entorno y evidencia**: se resolvieron el wrapper Maven en sandbox, JAR bloqueado y error de reporte OneDrive mediante Maven 3.9.6 y copia aislada. `.p0-verification/recovery-final.log` y `.p0-verification/recovery-build/target/site/jacoco/`. Al terminar, nuevo PostgreSQL y preview cerrados; `scrum_task_db` continuó detenido; servicios previos conservados.
 - **Configuración y protocolo**: [RECUPERACION_PASSWORD_SMTP.md](RECUPERACION_PASSWORD_SMTP.md). Configurar Gmail remitente y contraseña de aplicación únicamente en `.env.local` local, cargar con `scripts/Import-LocalEnv.ps1` y reiniciar el backend nuevo. Se verificó que Git ignora los archivos locales de entorno.
 - **Aceptación objetivo: NOT PERFORMED**. Pendientes credenciales Gmail y URL HTTPS real del frontend: recepción del correo, apertura desde otro dispositivo y recorrido real Gmail → túnel → nueva contraseña → login. No se declara envío ni recepción exitosa sin esa evidencia. El resto de pendientes de producción/SRS/SUS permanece.
+
+
+## Actualización Gemini — 5 de diciembre de 2026
+
+- Rama de trabajo: `feature/sprint-4-gemini-35-flash-lite`.
+- Pruebas reales con `test-gemini.ps1` (API Key externa sin almacenar en repo):
+  - `gemini-2.5-flash` y `gemini-2.5-flash-lite`: HTTP 404.
+  - `gemini-3.5-flash-lite`: **PASS** en `generateContent` y `streamGenerateContent?alt=sse` (HTTP 200).
+- Configuración confirmada en `application.yml` y `AiProperties.java`: `gemini-3.5-flash-lite` para `AI_MODEL_FAST` y `AI_MODEL_DEEP` (cubriendo modos `AUTO`, `FAST`, `DEEP`, `AGENT` y `TUTOR`), manteniendo Ollama y Groq como alternativas.
+- Manejo de errores HTTP `400`, `401/403`, `404`, `429` y `503` en `GeminiProviderAdapter.java`.
+- Verificación ECC Verification Loop:
+  - Backend (`AiModuleTests`, `AuthSecurityTests`, `JwtSecurityTests`, `P1ContractTests`, `ProjectAuthorizationTests`): **49/49 PASS**.
+  - Frontend (`npm run lint` y `npm run build`): **PASS**.
