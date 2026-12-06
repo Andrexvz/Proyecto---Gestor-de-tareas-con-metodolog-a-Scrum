@@ -126,9 +126,11 @@ test.describe('ExploreModal on production build', () => {
     await expect(page.getByTestId('explore-item-kanban')).toBeDisabled();
   });
 
-  test('works on mobile viewport (390x844) without horizontal overflow', async ({ page }) => {
+  test('works on mobile viewport (390x844) without horizontal overflow and shows Admin controls with 0 projects', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await setupMockApi(page, 'ROLE_ADMINISTRADOR', false);
+    await setupMockApi(page, 'ADMIN', false);
+    await expect(page.getByText('Enfoque: Administrador')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Crear primer proyecto/i })).toBeVisible();
     await page.locator('header button').first().click();
     await page.locator('[data-testid="sidebar-explore-btn"]:visible').first().click();
     await expect(page.getByTestId('explore-capabilities-grid')).toBeVisible();
