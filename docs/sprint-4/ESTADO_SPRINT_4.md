@@ -495,3 +495,18 @@ Ejecutar la suite completa de regresión de backend y frontend (incluyendo las s
 - Verificación ECC Verification Loop:
   - Backend (`AiModuleTests`, `AuthSecurityTests`, `JwtSecurityTests`, `P1ContractTests`, `ProjectAuthorizationTests`): **49/49 PASS**.
   - Frontend (`npm run lint` y `npm run build`): **PASS**.
+
+
+## Corrección funcional — Agile Velocity Pro («Explorar») — 5 de diciembre de 2026
+
+- **Rama:** `feature/fix-agile-velocity-pro` (creada desde `main`, sin merge ni push).
+- **Causa raíz:** En `src/components/AppShell.tsx` (líneas 424–450), el botón «Explorar» (y su equivalente compacto) ejecutaba `onNavigate('dashboard')` cuando no había `currentProject`, lo cual era un no-op estando en el Dashboard.
+- **Solución:**
+  - Creado [ExploreModal.tsx](file:///c:/Users/julia/OneDrive/Im%C3%A1genes/Desktop/PROYECTO%20SCRUM/Proyecto---Gestor-de-tareas-con-metodolog-a-Scrum/src/components/ExploreModal.tsx) (lazy-loaded en `src/App.tsx`, 2.00 kB gzip) con las 8 capacidades reales (Copiloto IA con Gemini, Gestión de proyectos Scrum, Product Backlog, Historias de usuario, Planificación de Sprints, Tablero Kanban, Métricas de rendimiento y Memoria/cuota IA), respetando roles (`ROLE_ADMINISTRADOR`, `ROLE_PRODUCT_OWNER`, `ROLE_SCRUM_MASTER`, `ROLE_DEVELOPER`), accesibilidad de teclado (`Modal` / `useDialogA11y`) y diseño responsive claro/oscuro.
+  - Conectado `onOpenExploreModal` en `src/components/AppShell.tsx` y `src/App.tsx`.
+  - No se detectaron otros botones con `onClick={() => {}}` sin acción en `src/components/`.
+- **Verificación:**
+  - `npm.cmd run lint` (`tsc --noEmit`): **PASS**.
+  - `npm.cmd run build` (`vite build`): **PASS**.
+  - `node --import tsx --test test/explore-modal.test.ts`: **3/3 PASS**.
+- **Playwright E2E (`e2e-playwright/explore-modal.spec.ts` sobre `vite preview` / `dist/`):** **3/3 PASS** (`11.5s`): apertura desde barra lateral, 8 capacidades habilitadas, cierre con `Escape`, deshabilitación sin proyectos para `ROLE_DEVELOPER` y vista móvil `390x844` sin desbordamiento horizontal.
