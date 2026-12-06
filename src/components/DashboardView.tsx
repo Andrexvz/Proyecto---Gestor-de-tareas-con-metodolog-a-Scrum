@@ -1,6 +1,6 @@
 import { dashboardMetrics } from '../lib/metrics';
 import { validateProjectFields } from '../lib/functionalValidation';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Users,
@@ -279,15 +279,38 @@ export function DashboardView({
   );
   const firstProj = projects[0] ?? null;
 
-  const effectiveRole = useMemo(() => {
-    if (rolePerspective !== 'AUTO') return rolePerspective;
+  const allowedPerspectives = useMemo<Array<'ADMIN' | ScrumRole>>(() => {
+    if (isAdmin) {
+      return ['ADMIN', 'PRODUCT_OWNER', 'SCRUM_MASTER', 'DEVELOPER'];
+    }
+    const roleSet = new Set<ScrumRole>();
+    for (const p of projects) {
+      if (p.myRole === 'PRODUCT_OWNER' || p.myRole === 'SCRUM_MASTER' || p.myRole === 'DEVELOPER') {
+        roleSet.add(p.myRole);
+      }
+    }
+    const ordered: ScrumRole[] = ['PRODUCT_OWNER', 'SCRUM_MASTER', 'DEVELOPER'];
+    return ordered.filter((r) => roleSet.has(r));
+  }, [isAdmin, projects]);
+
+  useEffect(() => {
+    if (rolePerspective !== 'AUTO' && !allowedPerspectives.includes(rolePerspective)) {
+      setRolePerspective('AUTO');
+    }
+  }, [rolePerspective, allowedPerspectives]);
+
+  const autoRole = useMemo<'ADMIN' | ScrumRole | null>(() => {
     if (isAdmin) return 'ADMIN';
-    if (user?.email?.includes('master') || user?.title?.toLowerCase().includes('scrum')) return 'SCRUM_MASTER';
-    if (user?.email?.includes('po') || user?.title?.toLowerCase().includes('product')) return 'PRODUCT_OWNER';
-    if (projects.some((p) => p.myRole === 'PRODUCT_OWNER')) return 'PRODUCT_OWNER';
-    if (projects.some((p) => p.myRole === 'SCRUM_MASTER')) return 'SCRUM_MASTER';
-    return 'DEVELOPER';
-  }, [rolePerspective, isAdmin, user, projects]);
+    if (allowedPerspectives.length === 0) return null;
+    return allowedPerspectives[0];
+  }, [isAdmin, allowedPerspectives]);
+
+  const effectiveRole = useMemo<'ADMIN' | ScrumRole | null>(() => {
+    if (rolePerspective !== 'AUTO' && allowedPerspectives.includes(rolePerspective)) {
+      return rolePerspective;
+    }
+    return autoRole;
+  }, [rolePerspective, allowedPerspectives, autoRole]);
 
   // Donut chart distribution calculations
   const donutData = useMemo(() => {
@@ -338,8 +361,8 @@ export function DashboardView({
               <Badge variant="purple" shape="pill">
                 {projects.length} {projects.length === 1 ? 'Espacio' : 'Espacios'}
               </Badge>
-              <Badge variant="info" size="sm">
-                Enfoque: {formatRoleLabel(effectiveRole)}
+              <Badge variant="info" size="sm" data-testid="dashboard-effective-role">
+                Enfoque: {effectiveRole ? formatRoleLabel(effectiveRole) : 'Vista General'}
               </Badge>
             </div>
             <p className="mt-1 text-[13px] text-fog leading-relaxed">
@@ -386,28 +409,33 @@ export function DashboardView({
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-inputs bg-carbon border border-graphite/80 text-[12px] shadow-subtle">
               <Filter className="w-3.5 h-3.5 text-signal-teal shrink-0" />
               <span className="text-fog text-[11px]">Perspectiva:</span>
-              <select
-                value={rolePerspective}
-                onChange={(e) => setRolePerspective(e.target.value as any)}
-                className="bg-transparent text-bone font-medium focus:outline-none cursor-pointer pr-1"
-                aria-label="Perspectiva de Rol"
-              >
-                <option value="AUTO" className="bg-carbon text-bone">
-                  Auto ({formatRoleLabel(effectiveRole)})
-                </option>
-                <option value="ADMIN" className="bg-carbon text-bone">
-                  Administrador
-                </option>
-                <option value="PRODUCT_OWNER" className="bg-carbon text-bone">
-                  Product Owner
-                </option>
-                <option value="SCRUM_MASTER" className="bg-carbon text-bone">
-                  Scrum Master
-                </option>
-                <option value="DEVELOPER" className="bg-carbon text-bone">
-                  Developer
-                </option>
-              </select>
+              {allowedPerspectives.length > 0 ? (
+                <select
+                  value={rolePerspective}
+                  onChange={(e) => {
+                    const next = e.target.value as 'AUTO' | ScrumRole | 'ADMIN';
+                    if (next === 'AUTO' || allowedPerspectives.includes(next)) {
+                      setRolePerspective(next);
+                    }
+                  }}
+                  className="bg-transparent text-bone font-medium focus:outline-none cursor-pointer pr-1"
+                  aria-label="Perspectiva de Rol"
+                  data-testid="dashboard-perspective-select"
+                >
+                  <option value="AUTO" className="bg-carbon text-bone">
+                    Auto ({effectiveRole ? formatRoleLabel(effectiveRole) : 'Vista General'})
+                  </option>
+                  {allowedPerspectives.map((roleOpt) => (
+                    <option key={roleOpt} value={roleOpt} className="bg-carbon text-bone">
+                      {formatRoleLabel(roleOpt)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-bone font-medium pr-1" data-testid="dashboard-perspective-general">
+                  Vista General
+                </span>
+              )}
             </div>
           </div>
 
@@ -517,7 +545,7 @@ export function DashboardView({
         </div>
         <div className="text-[12px] space-y-1 text-mist">
           <p className="font-semibold text-bone text-[13px] flex items-center gap-2">
-            <span>Enfoque de Rol: {formatRoleLabel(effectiveRole)}</span>
+            <span>Enfoque de Rol: {effectiveRole ? formatRoleLabel(effectiveRole) : 'Vista General'}</span>
             <span className="text-fog font-normal text-[11px]">
               (Adaptado a tus responsabilidades Scrum)
             </span>

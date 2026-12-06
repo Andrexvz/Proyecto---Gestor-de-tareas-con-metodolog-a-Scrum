@@ -527,3 +527,19 @@ Ejecutar la suite completa de regresión de backend y frontend (incluyendo las s
   - Frontend (`npm run lint` y `npm run build`): **PASS**.
   - Playwright E2E (`e2e-playwright/explore-modal.spec.ts`): **3/3 PASS** (incluyendo `Enfoque: Administrador` y `Crear primer proyecto` con 0 proyectos).
 - **Prueba adicional `resolveEffectiveGlobalRole` (`BootstrapAdminRunnerTests`):** **46/46 PASS** en suite de seguridad y contratos backend (`AuthSecurityTests` 12, `BootstrapAdminRunnerTests` 3, `JwtSecurityTests` 7, `P1ContractTests` 8, `ProjectAuthorizationTests` 16).
+
+
+## Corrección del selector de perspectivas — 5 de diciembre de 2026
+
+- **Rama:** `feature/fix-dashboard-role-perspectives` (creada desde `main`, sin merge ni push).
+- **Diagnóstico:** El selector `Perspectiva` en `DashboardView.tsx` era únicamente visual (las autorizaciones reales siempre se validan en el backend con `@PreAuthorize` y `ProjectAuthorizationService`), pero mostraba las 4 opciones (`ADMIN`, `PRODUCT_OWNER`, `SCRUM_MASTER`, `DEVELOPER`) a cualquier usuario, permitía seleccionar perspectivas sin membresía real, usaba heurísticas por email/título y asignaba `DEVELOPER` por defecto a usuarios sin proyectos.
+- **Solución en `DashboardView.tsx`:**
+  - Calculado `allowedPerspectives` estrictamente desde `isAdmin` o las membresías reales (`project.myRole`) del usuario.
+  - Eliminada la heurística por `email`/`title`.
+  - Restablecimiento automático a `AUTO` si la perspectiva seleccionada deja de estar autorizada.
+  - Usuarios estándar sin proyectos muestran `Enfoque: Vista General` sin atribuirles un rol Scrum que no poseen.
+- **Verificación (ECC Verification Loop):**
+  - `npm.cmd run lint` (`tsc --noEmit`) y `npm.cmd run build` (`vite build`): **PASS**.
+  - Playwright `e2e-playwright/role-perspectives.spec.ts`: **3/3 PASS** (`3.5s`) — Admin (4 perspectivas), usuario estándar sin proyectos (`Vista General` sin selector) y usuario multi-proyecto (`PRODUCT_OWNER` + `DEVELOPER` únicamente).
+  - `git -c core.safecrlf=false diff --check`: **PASS**.
+- **Pruebas ampliadas (`e2e-playwright/role-perspectives.spec.ts` + backend):** **4/4 Playwright PASS** (Admin 4 perspectivas, usuario estándar sin proyectos `Vista General`, multi-proyecto `PO + Dev`, roles individuales `PO`, `SM`, `Dev` y rechazo de manipulación de `localStorage`) y **28/28 PASS** (`AuthSecurityTests` 12 + `ProjectAuthorizationTests` 16).
