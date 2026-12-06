@@ -40,6 +40,7 @@ interface AppShellProps {
   onOpenThemeModal?: () => void;
   onOpenAuditModal?: () => void;
   onOpenAiCopilot?: () => void;
+  onOpenExploreModal?: () => void;
   primaryAction?: React.ReactNode;
   children?: React.ReactNode;
 }
@@ -56,6 +57,7 @@ export function AppShell({
   onOpenThemeModal,
   onOpenAuditModal,
   onOpenAiCopilot,
+  onOpenExploreModal,
   primaryAction,
   children,
 }: AppShellProps) {
@@ -424,12 +426,14 @@ export function AppShell({
             <button
               type="button"
               onClick={() => {
-                if (currentProject) onNavigate('kanban', currentProject.id);
+                if (onOpenExploreModal) onOpenExploreModal();
+                else if (currentProject) onNavigate('kanban', currentProject.id);
                 else onNavigate('dashboard');
               }}
+              data-testid="sidebar-explore-btn"
               className="w-full flex items-center justify-between px-3 py-1.5 rounded-inputs bg-gradient-to-r from-iris-violet to-lavender/90 hover:from-iris-violet/90 hover:to-lavender text-paper text-[11px] font-semibold shadow-[0_0_12px_rgba(168,85,247,0.4)] transition-all group"
             >
-              <span>{currentProject ? 'Ver Tablero' : 'Explorar'}</span>
+              <span>Explorar</span>
               <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
             </button>
           </div>
@@ -440,9 +444,11 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => {
-                  if (currentProject) onNavigate('kanban', currentProject.id);
+                  if (onOpenExploreModal) onOpenExploreModal();
+                  else if (currentProject) onNavigate('kanban', currentProject.id);
                   else onNavigate('dashboard');
                 }}
+                data-testid="sidebar-explore-compact-btn"
                 className="w-9 h-9 rounded-xl bg-iris-violet/15 border border-iris-violet/30 text-iris-violet flex items-center justify-center shadow-[0_0_10px_rgba(168,85,247,0.2)] hover:scale-105 transition-all"
                 title="Agile Velocity Pro"
               >
