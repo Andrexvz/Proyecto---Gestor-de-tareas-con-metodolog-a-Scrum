@@ -21,6 +21,7 @@ const CommandPalette = lazy(() => import('./components/CommandPalette').then((m)
 const OnboardingModal = lazy(() => import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal })));
 const ThemeModal = lazy(() => import('./components/ThemeModal').then((m) => ({ default: m.ThemeModal })));
 const AuditLogModal = lazy(() => import('./components/AuditLogModal').then((m) => ({ default: m.AuditLogModal })));
+const ExploreModal = lazy(() => import('./components/ExploreModal').then((m) => ({ default: m.ExploreModal })));
 const AiCopilotDrawer = lazy(() => import('./components/ai/AiCopilotDrawer'));
 
 function ViewFallback() {
@@ -99,6 +100,7 @@ function WorkspaceApp() {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [exploreModalOpen, setExploreModalOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiPrompt, setAiPrompt] = useState<string | null>(null);
 
@@ -349,6 +351,7 @@ function WorkspaceApp() {
         onOpenOnboarding={() => setOnboardingOpen(true)}
         onOpenThemeModal={() => setThemeModalOpen(true)}
         onOpenAuditModal={() => setAuditModalOpen(true)}
+        onOpenExploreModal={() => setExploreModalOpen(true)}
         onOpenAiCopilot={() => {
           setAiPrompt(null);
           setAiOpen(true);
@@ -485,6 +488,25 @@ function WorkspaceApp() {
           <AuditLogModal
             open={auditModalOpen}
             onClose={() => setAuditModalOpen(false)}
+          />
+        )}
+
+        {exploreModalOpen && (
+          <ExploreModal
+            open={exploreModalOpen}
+            onClose={() => setExploreModalOpen(false)}
+            userRole={user?.globalRole}
+            projects={projects}
+            currentProject={currentProject}
+            onNavigate={(nextRoute, pid) => navigate(nextRoute, pid ?? selectedProjectId ?? undefined)}
+            onOpenAiCopilot={() => {
+              setAiPrompt(null);
+              setAiOpen(true);
+            }}
+            onOpenStoryModal={() => {
+              setEditingStory(null);
+              setStoryModalOpen(true);
+            }}
           />
         )}
 
