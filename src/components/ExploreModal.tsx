@@ -52,6 +52,7 @@ export function ExploreModal({
   const hasProject = targetProject !== null;
   const isDeveloper = userRole === 'ROLE_DEVELOPER' || userRole === 'ROLE_USER';
   const canManageStories =
+    userRole === 'ADMIN' ||
     userRole === 'ROLE_ADMINISTRADOR' ||
     userRole === 'ROLE_PRODUCT_OWNER' ||
     userRole === 'ROLE_SCRUM_MASTER';

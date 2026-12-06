@@ -88,7 +88,7 @@ public class AuthService {
 
     private AuthResponse response(User user, String token) {
         return AuthResponse.builder().token(token).type("Bearer").id(user.getId()).email(user.getEmail())
-                .fullName(user.getFullName()).role(user.getRole()).globalRole(user.getGlobalRole()).title(user.getTitle()).build();
+                .fullName(user.getFullName()).role(user.getRole()).globalRole(user.resolveEffectiveGlobalRole()).title(user.getTitle()).build();
     }
 
     @Transactional

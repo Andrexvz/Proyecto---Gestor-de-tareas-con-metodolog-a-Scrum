@@ -510,3 +510,20 @@ Ejecutar la suite completa de regresión de backend y frontend (incluyendo las s
   - `npm.cmd run build` (`vite build`): **PASS**.
   - `node --import tsx --test test/explore-modal.test.ts`: **3/3 PASS**.
 - **Playwright E2E (`e2e-playwright/explore-modal.spec.ts` sobre `vite preview` / `dist/`):** **3/3 PASS** (`11.5s`): apertura desde barra lateral, 8 capacidades habilitadas, cierre con `Escape`, deshabilitación sin proyectos para `ROLE_DEVELOPER` y vista móvil `390x844` sin desbordamiento horizontal.
+
+
+## Corrección crítica — Acceso del Administrador en producción — 5 de diciembre de 2026
+
+- **Rama:** `feature/fix-production-admin-access` (creada desde `main`, sin merge ni push).
+- **Causa raíz comprobada:**
+  - `BootstrapAdminRunner.java` asignaba `role = Role.ROLE_ADMINISTRADOR` y `title = "Administrador"`, pero omitía `globalRole = "ADMIN"`, por lo que la columna `global_role` en PostgreSQL quedaba con el valor por defecto `"USER"`.
+  - Además, `AuthService.java`, `AuthController.java` (`/me`) y `UserController.java` devolvían `user.getGlobalRole()` sin normalizar `role == Role.ROLE_ADMINISTRADOR`, provocando que el frontend recibiera `globalRole: "USER"` y evaluara `isAdmin = false`, cayendo al fallback `Enfoque: Developer` y ocultando el Panel Administrativo, la gestión de usuarios y la creación de proyectos (mientras la tarjeta inferior izquierda mostraba `user.title` = `"Administrador"`).
+- **Solución:**
+  - Añadido `User.resolveEffectiveGlobalRole()` en `User.java` (retorna `"ADMIN"` si `role == Role.ROLE_ADMINISTRADOR` o `"ADMIN".equalsIgnoreCase(globalRole)`, sin requerir migración ni modificar datos en Neon).
+  - Aplicado en `AuthService.java`, `AuthController.java`, `UserController.java` y `BootstrapAdminRunner.java` (`admin.setGlobalRole("ADMIN")`).
+  - Actualizado `ExploreModal.tsx` para reconocer tanto `'ADMIN'` como `'ROLE_ADMINISTRADOR'`.
+- **Verificación (ECC Verification Loop):**
+  - Backend (`BootstrapAdminRunnerTests`, `AuthSecurityTests`, `JwtSecurityTests`, `ProjectAuthorizationTests`, `P1ContractTests`): **45/45 PASS**.
+  - Frontend (`npm run lint` y `npm run build`): **PASS**.
+  - Playwright E2E (`e2e-playwright/explore-modal.spec.ts`): **3/3 PASS** (incluyendo `Enfoque: Administrador` y `Crear primer proyecto` con 0 proyectos).
+- **Prueba adicional `resolveEffectiveGlobalRole` (`BootstrapAdminRunnerTests`):** **46/46 PASS** en suite de seguridad y contratos backend (`AuthSecurityTests` 12, `BootstrapAdminRunnerTests` 3, `JwtSecurityTests` 7, `P1ContractTests` 8, `ProjectAuthorizationTests` 16).
