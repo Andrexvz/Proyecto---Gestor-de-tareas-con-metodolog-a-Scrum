@@ -57,6 +57,10 @@ public class User implements UserDetails {
     @EqualsAndHashCode.Exclude
     private List<ProjectMembership> memberships = new ArrayList<>();
 
+    public String resolveEffectiveGlobalRole() {
+        return (role == Role.ROLE_ADMINISTRADOR || "ADMIN".equalsIgnoreCase(globalRole)) ? "ADMIN" : "USER";
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         Set<GrantedAuthority> authorities = new HashSet<>();

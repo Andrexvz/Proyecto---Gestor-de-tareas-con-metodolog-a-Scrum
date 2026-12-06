@@ -48,6 +48,7 @@ public class BootstrapAdminRunner implements CommandLineRunner {
         admin.setFullName(adminName.isBlank() ? "Administrador" : adminName.trim());
         admin.setPasswordHash(passwordEncoder.encode(adminPassword));
         admin.setRole(Role.ROLE_ADMINISTRADOR);
+        admin.setGlobalRole("ADMIN");
         admin.setTitle("Administrador");
         userRepository.save(admin);
         log.info("Initial production administrator account provisioned for {}", normalizedEmail);

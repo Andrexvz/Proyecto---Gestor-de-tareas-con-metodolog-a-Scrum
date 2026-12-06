@@ -53,7 +53,7 @@ public class AuthController {
                 "email", user.getEmail(),
                 "fullName", user.getFullName(),
                 "role", user.getRole(),
-                "globalRole", user.getGlobalRole() != null ? user.getGlobalRole() : "USER",
+                "globalRole", user.resolveEffectiveGlobalRole(),
                 "title", user.getTitle() != null ? user.getTitle() : ""
         );
         return ResponseEntity.ok(Map.of("user", userMap));
