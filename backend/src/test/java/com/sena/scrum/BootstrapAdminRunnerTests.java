@@ -53,10 +53,29 @@ class BootstrapAdminRunnerTests {
         verify(userRepository).save(captor.capture());
         assertEquals("admin@example.com", captor.getValue().getEmail());
         assertEquals(Role.ROLE_ADMINISTRADOR, captor.getValue().getRole());
+        assertEquals("ADMIN", captor.getValue().getGlobalRole());
+        assertEquals("ADMIN", captor.getValue().resolveEffectiveGlobalRole());
         assertEquals("$2a$10$encoded", captor.getValue().getPasswordHash());
 
         when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(captor.getValue()));
         runner.run();
         verify(userRepository, times(1)).save(any());
+    }
+
+    @Test
+    void resolveEffectiveGlobalRoleRecognizesLegacyAdminAndPreventsNonAdminEscalation() {
+        User legacyAdmin = User.builder()
+                .email("legacy-admin@example.com")
+                .role(Role.ROLE_ADMINISTRADOR)
+                .globalRole("USER")
+                .build();
+        assertEquals("ADMIN", legacyAdmin.resolveEffectiveGlobalRole());
+
+        User regularDev = User.builder()
+                .email("dev@example.com")
+                .role(Role.ROLE_DEVELOPER)
+                .globalRole("USER")
+                .build();
+        assertEquals("USER", regularDev.resolveEffectiveGlobalRole());
     }
 }

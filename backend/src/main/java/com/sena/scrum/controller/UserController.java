@@ -39,7 +39,7 @@ public class UserController {
                 "email", u.getEmail(),
                 "fullName", u.getFullName(),
                 "role", u.getRole() != null ? u.getRole().name() : "ROLE_USER",
-                "globalRole", u.getGlobalRole() != null ? u.getGlobalRole() : "USER",
+                "globalRole", u.resolveEffectiveGlobalRole(),
                 "title", u.getTitle() != null ? u.getTitle() : ""
         )).collect(Collectors.toList());
 
